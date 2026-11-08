@@ -16,12 +16,18 @@ import threading
 import sqlite3
 from urllib.parse import urlsplit
 from pi_web_i18n import language, render, EN
+from web_login import LoginHandlerMixin, Sessions, logout_form
+from web_theme import decorate, preference_cookie, JS as THEME_JS
 from light_schedule import load as load_lamp, save as save_lamp, analyse_profile as analyse_lamp
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import garden_photos
+from garden_web import HTML as GARDEN_HTML, EN as GARDEN_EN
+from garden_store import state as garden_state, mutate as garden_mutate, Conflict as GardenConflict
+EN.update(GARDEN_EN)
 BASE = installation_root()
 
 
@@ -103,10 +109,17 @@ def daily_summary(db, sensor, now=None):
 
 def sensor_names():
     try:
-        names = json.loads((BASE/'config/sensor-names.json').read_text())
-        return names if isinstance(names, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        names=json.loads((BASE/'config/sensor-names.json').read_text())
+        if not isinstance(names,dict):names={}
+    except (OSError,ValueError):names={}
+    db=None
+    try:
+        db=sqlite3.connect((BASE/'data/collector.sqlite3').as_uri()+'?mode=ro',uri=True)
+        names.update({sensor:name for sensor,name in db.execute('SELECT sensor,name FROM garden_plants WHERE sensor IS NOT NULL')})
+    except sqlite3.Error:pass
+    finally:
+        if db is not None:db.close()
+    return names
 
 
 def light_history(db, sensor, now=None):
@@ -193,6 +206,85 @@ def day_rows(db, sensor):
             except (ValueError,TypeError):pass
     return sorted(result,key=lambda r:r['at'])
 
+def last_transfer(path):
+    """No schema changes or fabricated timestamps when reading older databases."""
+    if not path.exists():
+        return None
+    db = None
+    try:
+        db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=2)
+        row = db.execute('SELECT confirmed_at, count FROM sync_receipt_status WHERE singleton=1').fetchone()
+        return {'at': row[0], 'count': row[1]} if row else None
+    except (OSError, sqlite3.Error):
+        return None
+    finally:
+        if db is not None:
+            db.close()
+
+
+def freshness(path):
+    """Stored retrieval dates are not measurement dates or PC transfer times."""
+    result = {'available': False, 'retrieved_at': None, 'pending': None, 'confirmed': None}
+    if not path.exists():
+        return result
+    try:
+        with sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=2) as db:
+            pending, confirmed = db.execute('SELECT COALESCE(SUM(confirmed=0),0), COALESCE(SUM(confirmed=1),0) FROM weather_outbox_v1').fetchone()
+            latest = None
+            for (raw,) in db.execute('SELECT row_json FROM weather_outbox_v1'):
+                try:
+                    at = datetime.fromisoformat(json.loads(raw)['retrieved_at'].replace('Z', '+00:00'))
+                    if at.tzinfo is None:
+                        continue
+                    if latest is None or at > latest:
+                        latest = at
+                except (ValueError, KeyError, TypeError):
+                    continue
+            result.update(available=True, pending=pending, confirmed=confirmed,
+                          retrieved_at=latest.astimezone(timezone.utc).isoformat() if latest else None)
+    except (OSError, sqlite3.Error):
+        pass
+    finally:
+        if 'db' in locals():
+            db.close()
+    return result
+
+
+def sensor_information(sensor):
+    # Same cache as the existing BLE reader; no extra Bluetooth connection.
+    key=hashlib.sha256(str(sensor).strip().upper().encode()).hexdigest()
+    path=BASE/'releases/20260916/_app/data/capteurs'/(key+'.json')
+    try:
+        if path.stat().st_size>65536:return {}
+        raw=json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(raw,dict) or raw.get('schema')!=1:return {}
+        info={}
+        battery=raw.get('batterie')
+        if type(battery) is int and 0<=battery<=100:info['battery']=battery
+        version=raw.get('firmware')
+        import re
+        if isinstance(version,str) and re.fullmatch(r'[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}',version):info['firmware']=version
+        for source,target in [('batterie_lue_le','battery_at'),('firmware_lu_le','firmware_at')]:
+            value=raw.get(source)
+            if isinstance(value,str) and len(value)<50:
+                parsed=datetime.fromisoformat(value.replace('Z','+00:00'))
+                if parsed.tzinfo is not None:info[target]=value
+        versions=[]
+        history=raw.get('versions',[])
+        if isinstance(history,list):
+            for entry in history[-50:]:
+                if not isinstance(entry,dict):continue
+                version,at=entry.get('version'),entry.get('observe_le')
+                if not isinstance(version,str) or not re.fullmatch(r'[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}',version):continue
+                try:
+                    if not isinstance(at,str) or len(at)>50 or datetime.fromisoformat(at.replace('Z','+00:00')).tzinfo is None:continue
+                except ValueError:continue
+                versions.append({'version':version,'observed_at':at})
+        if versions:info['versions']=versions
+        return info
+    except (OSError,ValueError,TypeError):return {}
+
+
 def snapshot(path):
     db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5)
     db.row_factory = sqlite3.Row
@@ -202,11 +294,13 @@ def snapshot(path):
         for status in db.execute('SELECT * FROM sensor_status ORDER BY sensor_id'):
             row = db.execute('SELECT * FROM measurements WHERE sensor_id=? ORDER BY rowid DESC LIMIT 1',
                              (status['sensor_id'],)).fetchone()
-            sensors.append({'status': dict(status), 'latest': dict(row) if row else None, 'name':names.get(status['sensor_id']), 'daily':daily_summary(db,status['sensor_id']), 'light':light_history(db,status['sensor_id']), 'lamp':load_lamp(BASE/'config/light-schedules.json',status['sensor_id']), 'lamp_groups':analyse_lamp(light_history(db,status['sensor_id'])['points'],load_lamp(BASE/'config/light-schedules.json',status['sensor_id'])) if load_lamp(BASE/'config/light-schedules.json',status['sensor_id']) else [], 'day_rows':day_rows(db,status['sensor_id'])})
+            sensors.append({'information':sensor_information(status['sensor_id']), 'status': dict(status), 'latest': dict(row) if row else None, 'name':names.get(status['sensor_id']), 'daily':daily_summary(db,status['sensor_id']), 'light':light_history(db,status['sensor_id']), 'lamp':load_lamp(BASE/'config/light-schedules.json',status['sensor_id']), 'lamp_groups':analyse_lamp(light_history(db,status['sensor_id'])['points'],load_lamp(BASE/'config/light-schedules.json',status['sensor_id'])) if load_lamp(BASE/'config/light-schedules.json',status['sensor_id']) else [], 'day_rows':day_rows(db,status['sensor_id'])})
         pending = sum(db.execute(f"SELECT COUNT(*) FROM {table} WHERE sync_state='pending'").fetchone()[0]
                       for table in ('measurements', 'history_measurements'))
         history = db.execute('SELECT COUNT(*) FROM history_measurements').fetchone()[0]
         return {'sensors': sensors, 'pending': pending, 'history': history,
+                'weather_freshness': freshness(BASE/'data/weather.sqlite3'),
+                'transfers': {'sensors': last_transfer(path), 'weather': last_transfer(BASE/'data/weather.sqlite3')},
                 'checked_at': datetime.now(timezone.utc).isoformat()}
     finally:
         db.close()
@@ -230,10 +324,10 @@ button:focus-visible{outline:3px solid #bd7c20;outline-offset:3px}#refresh{backg
 details{margin-top:15px;font-size:14px}summary{padding:10px 0;cursor:pointer;color:#536459}.warning{line-height:1.5}
 @media(prefers-reduced-motion:no-preference){button{transition:background .2s}}
 .forecast-overview{padding:14px 0}.forecast-range{font-size:36px;font-weight:700;color:#24583b}.forecast-strip{display:flex;overflow-x:auto;gap:8px;padding:4px 0 12px;scroll-snap-type:x proximity}.forecast-hour{flex:0 0 88px;width:88px;background:#f3f7f2;color:#223228;border:1px solid #dce5dc;display:flex;flex-direction:column;gap:9px;font-size:14px;scroll-snap-align:start}.forecast-hour strong{font-size:22px}.forecast-hour[aria-pressed=true]{border:2px solid #326b47;background:#e0eddf}.forecast-rain{color:#2873a2}.forecast-detail{background:#f3f7f2;padding:14px;border-radius:12px;font-size:14px}.forecast-detail p{margin:8px 0}.forecast-day{font-size:12px;font-weight:400}.forecast-stale{background:#fff0d9;color:#794600;padding:12px;border-radius:10px}.forecast-fresh{color:#58665a;font-size:14px}</style><main><h1>Gruterra</h1>
-<p class="muted">Votre collecteur Raspberry</p><p id="connection" role="status">Chargement…</p>
+<p class="muted">Votre collecteur Raspberry</p><p><a href="/garden">Plantes et soins</a></p><p id="connection" role="status">Chargement…</p>
 <p class="card"><a href="/weather" style="color:#24583b">Consulter l’historique météo →</a></p>
 <section class="card"><h2>Prévisions Météo-France</h2><p class="muted">Modèle AROME France via <a href="https://open-meteo.com/">Open-Meteo</a> · lieu configuré dans Gruterra, même en déplacement.</p><button id="forecast-load">Afficher / actualiser la météo</button><p id="forecast-state" role="status"></p><div id="forecast-rows"></div><p class="muted">Prévisions, pas observations. Pluie : cumul prévu sur l’heure précédant l’échéance affichée. La première période peut être en partie écoulée. Cache renouvelé à la consultation, au plus une fois par heure.</p></section>
-<button id="collect">Lire les capteurs maintenant</button><p id="collect-state" aria-live="polite"></p><div id="sensors"></div><section class="card"><h2>Synchronisation PC</h2><p id="pending">—</p>
+<section class="card" aria-labelledby="fresh-title"><h2 id="fresh-title">Lectures et transferts</h2><div id="freshness"></div></section><button id="collect">Lire les capteurs maintenant</button><p id="collect-state" aria-live="polite"></p><div id="sensors"></div><section class="card"><h2>Synchronisation PC</h2><p id="pending">—</p>
 <p class="muted">Les relevés restent conservés sur le Raspberry. Le PC les récupère lorsque Gruterra est ouvert et que les deux appareils peuvent communiquer.</p></section>
 <button id="refresh">Actualiser l’affichage</button><p class="muted">Actualiser affiche les données déjà enregistrées. « Lire les capteurs » demande une nouvelle lecture, qui peut prendre plusieurs minutes. Actualisation automatique tant que cette page est visible.</p></main>
 <script>
@@ -287,9 +381,38 @@ function lightChart(sensor){
 
 let refreshing=false;
 
+function renderSensorInformation(card,info){
+ card.append(element('p','Batterie : '+(Number.isInteger(info.battery)?info.battery+' %':'Indisponible')+' · '+'Lue le : '+date(info.battery_at)),element('p','Firmware : '+(info.firmware||'Indisponible')+' · '+'Lu le : '+date(info.firmware_at)));
+ const details=element('details','');details.append(element('summary','Vérifier les mises à jour'));
+ details.append(element('p','Disponibilité non vérifiée : aucun catalogue officiel compatible n’est raccordé. Une version plus élevée sur un autre capteur ne garantit pas sa compatibilité.'),element('p','Dans Flower Care : plante → menu ⋯ → paramètres du matériel → mise à jour du matériel. Après une mise à jour, utilisez Lire maintenant pour relire la version.'));
+ const link=element('a','Procédure documentée');link.href='https://www.home-assistant.io/integrations/xiaomi_ble/#plant-sensor-flower-care-miflora-hhccjcy01';link.target='_blank';link.rel='noopener noreferrer';details.append(link);
+ details.append(element('h3','Versions observées sur ce capteur'));
+ const versions=info.versions||[];
+ if(!versions.length)details.append(element('p','Historique des versions indisponible.'));
+ for(const entry of [...versions].reverse())details.append(element('p',entry.version+' · '+date(entry.observed_at)));
+ details.append(element('p','Dates de première observation, pas dates exactes d’installation.','muted'));
+ details.append(element('h3','Références vérifiées le 29/10/2026'));
+ details.append(element('p','3.3.5 : version connue dans WatchFlower. 3.3.6 : observée sur certains capteurs. Ces références ne prouvent pas qu’une mise à jour est proposée pour cet appareil.'));
+ details.append(element('p','Notes constructeur détaillées 3.3.5 / 3.3.6 : non trouvées. Aucun correctif de lumière, de fertilité ou de batterie confirmé par ces sources.'));
+ for(const [title,url] of [['Référence communautaire WatchFlower','https://github.com/emericg/WatchFlower/blob/master/src/device_firmwares.h'],['Limites de la mise à jour autonome','https://github.com/emericg/WatchFlower/issues/58#issuecomment-1020423746']]){const paragraph=element('p',''),a=element('a',title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';paragraph.append(a);details.append(paragraph)}
+card.append(details);
+}
+
+function renderFreshness(data){
+const box=byId('freshness');box.replaceChildren();
+for(const sensor of data.sensors){const name=sensor.name||'Capteur';box.append(element('p',name+' · '+'Dernière lecture réussie : '+date(sensor.status.last_success)))}
+if(!data.sensors.length)box.append(element('p','Aucun capteur enregistré.'));
+const w=data.weather_freshness;
+box.append(element('p','Dernière récupération météo conservée : '+(w&&w.available?date(w.retrieved_at):'Indisponible')));
+box.append(element('p','La récupération météo ne change pas la date de mesure de la station.','muted'));
+box.append(element('p','En attente du PC · capteurs : '+data.pending+' · météo : '+(w&&w.available?w.pending:'Indisponible')));
+for(const [key,label] of [['sensors','Capteurs'],['weather','Météo']]){const receipt=(data.transfers||{})[key];box.append(element('p',label+' · '+'Dernier transfert confirmé : '+(receipt?date(receipt.at)+' · '+receipt.count+' relevé(s) confirmé(s)':'Date non enregistrée.')))}
+box.append(element('p','Dates de réception des confirmations par le Pi ; un lot confirmé ne garantit pas que toute la file est transférée.','muted'));
+box.append(element('p','Actualiser cette page ne lance ni lecture ni transfert vers le PC.','muted'));
+}
 async function refresh(){if(refreshing)return;refreshing=true;try{
 const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const data=await r.json();
-byId('connection').className='';byId('connection').textContent='Raspberry joignable · '+date(data.checked_at);
+renderFreshness(data);byId('connection').className='';byId('connection').textContent='Page actualisée · '+date(data.checked_at);
 byId('collect').disabled=Boolean(data.collection.running||data.collection.pending);
 byId('collect').textContent=data.collection.running?'Lecture en cours…':data.collection.pending?'Demande en attente…':'Lire les capteurs maintenant';
 byId('collect-state').textContent=data.collection.running?'Le Raspberry lit les capteurs. Les valeurs précédentes restent visibles.':data.collection.pending?'Demande reçue. En attente du collecteur…':data.collection.message+(data.collection.finished_at?' · '+date(data.collection.finished_at):'');
@@ -308,7 +431,7 @@ const day=sensor.daily;c.append(element('h2','Aujourd’hui · lumière et moyen
 if(day&&day.count){const grid=element('div','','grid');for(const [label,value,unit] of [['Lumière moyenne mesurée',day.light_mean,'lux'],['Maximum mesuré',day.light_max,'lux'],['Température moyenne',day.temperature_mean,'°C'],['Humidité du sol moyenne',day.moisture_mean,'%']]){const cell=element('div','');cell.append(element('div',label,'muted'),element('div',value.toLocaleString('fr-FR',{maximumFractionDigits:1})+' '+unit,'value'));grid.append(cell)}c.append(grid,element('p',day.count+' relevé(s) · du '+date(day.first)+' au '+date(day.last),'muted'),element('p','Journée définie en heure de Paris. Moyennes des relevés disponibles, nuit comprise : elles ne représentent pas nécessairement toute la journée. '+(day.source==='history'?'Historique du capteur, dates estimées depuis son horloge.':'Lectures ponctuelles uniquement.'),'muted'));}else c.append(element('p','Pas encore de relevé daté pour aujourd’hui.','muted'));
 c.append(lightChart(sensor),lampPanel(sensor));
 if(s.last_error)c.append(element('p','Dernière collecte en échec. Les dernières valeurs sont conservées.','warning'));
-const details=element('details','');details.dataset.sensor=s.sensor_id;details.open=expanded.has(s.sensor_id);details.append(element('summary','Détails du capteur'),element('p',s.sensor_id),element('p','Dernière tentative : '+date(s.last_attempt)),element('p','Dernière réussite : '+date(s.last_success)));c.append(details);byId('sensors').append(c)}
+renderSensorInformation(c,sensor.information||{});const details=element('details','');details.dataset.sensor=s.sensor_id;details.open=expanded.has(s.sensor_id);details.append(element('summary','Détails du capteur'),element('p',s.sensor_id),element('p','Dernière tentative : '+date(s.last_attempt)),element('p','Dernière réussite : '+date(s.last_success)));c.append(details);byId('sensors').append(c)}
 if(!data.sensors.length)byId('sensors').append(element('p','Aucun capteur enregistré.'));
 byId('pending').textContent=data.pending+' relevé(s) en attente de confirmation du PC · '+data.history+' relevé(s) historiques conservés.';
 }catch(e){byId('connection').className='offline';byId('connection').textContent='Connexion interrompue · les valeurs affichées ne sont plus actualisées.';byId('collect').disabled=true}finally{refreshing=false}}
@@ -352,28 +475,43 @@ byId('refresh').onclick=refresh;refresh();setInterval(()=>{if(!document.hidden&&
 </script></html>'''
 
 
-class Handler(BaseHTTPRequestHandler):
-    def authenticated(self):
-        try:
-            scheme, encoded = self.headers.get('Authorization', '').split(' ', 1)
-            user, auth_secret = base64.b64decode(encoded, validate=True).decode().split(':', 1)
-            config = self.server.auth
-            hashed = hashlib.pbkdf2_hmac('sha256', auth_secret.encode(), bytes.fromhex(config['salt']), 200000).hex()
-            allowed = scheme.lower() == 'basic' and hmac.compare_digest(user, config['user']) and hmac.compare_digest(hashed, config['hash'])
-        except (ValueError, UnicodeError):
-            allowed = False
-        if not allowed:
-            self.send_response(401)
-            self.send_header('WWW-Authenticate', 'Basic realm="Gruterra", charset="UTF-8"')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', '0')
-            self.end_headers()
-            return False
-        return True
+class Handler(LoginHandlerMixin, BaseHTTPRequestHandler):
+    def page(self, template, lang):
+        template=template.replace('<main>', '<main>'+logout_form(self.server.csrf,lang),1)
+        return decorate(render(template,lang).replace('CSRF_PLACEHOLDER',self.server.csrf),self.path,self.headers.get('Cookie',''),lang).encode()
 
     def do_POST(self):
+        if self.login_post(language(self.path,self.headers.get('Cookie',''))):
+            return
         if not self.authenticated():
             return
+        if self.path == '/api/garden/photos':
+            if not hmac.compare_digest(self.headers.get('X-Botaneo-Token',''),self.server.csrf):
+                self.send_error(403);return
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=5600000: raise ValueError('size')
+                with self.server.request_lock:
+                    garden_photos.save(BASE/'data/collector.sqlite3',json.loads(self.rfile.read(size)))
+            except GardenConflict:
+                self.send_error(409);return
+            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError):
+                self.send_error(400);return
+            self.send_response(204);self.send_header('Content-Length','0');self.end_headers();return
+        if self.path == '/api/garden':
+            if not hmac.compare_digest(self.headers.get('X-Botaneo-Token',''),self.server.csrf):
+                self.send_error(403);return
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=16384:raise ValueError('size')
+                request=json.loads(self.rfile.read(size))
+                with self.server.request_lock:
+                    garden_mutate(BASE/'data/collector.sqlite3',request)
+            except GardenConflict:
+                self.send_error(409);return
+            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError):
+                self.send_error(400);return
+            self.send_response(204);self.send_header('Content-Length','0');self.end_headers();return
         if self.path == '/api/lamp':
             if not hmac.compare_digest(self.headers.get('X-Botaneo-Token',''),self.server.csrf):
                 self.send_error(403); return
@@ -407,14 +545,40 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if urlsplit(self.path).path=='/theme.js':
+            body=THEME_JS.encode()
+            self.send_response(200)
+            self.send_header('Content-Type','application/javascript; charset=utf-8')
+            self.send_header('Content-Length',str(len(body)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers();self.wfile.write(body)
+            return
+        if self.login_get(language(self.path,self.headers.get('Cookie',''))):
+            return
         if not self.authenticated():
             return
         lang=language(self.path,self.headers.get('Cookie',''))
         route=urlsplit(self.path).path
         if route == '/':
-            body, kind, status = render(HTML,lang).replace('CSRF_PLACEHOLDER', self.server.csrf).encode(), 'text/html; charset=utf-8', 200
+            body, kind, status = self.page(HTML,lang), 'text/html; charset=utf-8', 200
+        elif route == '/garden':
+            body,kind,status=self.page(GARDEN_HTML,lang),'text/html; charset=utf-8',200
+        elif route.startswith('/api/garden/photos/'):
+            try:
+                body=garden_photos.read(BASE/'data/collector.sqlite3',route.rsplit('/',1)[-1])
+                status=200 if body is not None else 404
+                body=body if body is not None else b'Not found'
+                kind='image/png' if status==200 else 'text/plain'
+            except (ValueError,sqlite3.Error,OSError):
+                body,kind,status=b'Unavailable','text/plain',404
+        elif route == '/api/garden':
+            try:
+                body,kind,status=json.dumps(dict(garden_state(BASE/'data/collector.sqlite3'),photos=garden_photos.listing(BASE/'data/collector.sqlite3'))).encode(),'application/json',200
+            except (sqlite3.Error,OSError):
+                body,kind,status=b'{"error":"unavailable"}','application/json',503
         elif route == '/weather':
-            body, kind, status = render(WEATHER_HTML,lang).encode(), 'text/html; charset=utf-8', 200
+            body, kind, status = self.page(WEATHER_HTML,lang), 'text/html; charset=utf-8', 200
         elif route == '/api/weather':
             try:
                 body = json.dumps(weather_snapshot(BASE/'data/weather.sqlite3')).encode()
@@ -437,9 +601,10 @@ class Handler(BaseHTTPRequestHandler):
         else:
             body, kind, status = b'Not found', 'text/plain', 404
         self.send_response(status)
-        if route in ('/','/weather'):
+        if route in ('/','/weather','/garden'):
             self.send_header('Set-Cookie','gruterra_lang='+lang+'; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly')
             self.send_header('Content-Language',lang)
+            self.send_header('Set-Cookie',preference_cookie(self.path,self.headers.get('Cookie',''),self.secure_cookie()))
         self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
@@ -467,6 +632,7 @@ if __name__ == '__main__':
         raise ValueError('Invalid authentication configuration')
     server = ThreadingHTTPServer(('0.0.0.0', 8765), Handler)
     server.auth = auth
+    server.sessions = Sessions()
     server.csrf = secrets.token_urlsafe(32)
     server.request_lock = threading.Lock()
     server.serve_forever()

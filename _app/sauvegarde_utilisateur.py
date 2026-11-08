@@ -90,13 +90,18 @@ def lister_elements_sauvegarde(racine, mode="complete", *, db_path=None, config_
 def construire_manifest_sauvegarde(racine, mode="complete", *, db_path=None, config_dir=None, data_dir=None) -> dict:
     elements = lister_elements_sauvegarde(racine, mode=mode, db_path=db_path, config_dir=config_dir, data_dir=data_dir)
     contient_prive = any(item.prive and item.existe for item in elements)
+    photo_dir=_source(Path(racine),'_app/data',db_path,config_dir,data_dir)/'plant_photos'
+    photo_files=[path for path in photo_dir.rglob('*') if path.is_file()] if photo_dir.is_dir() else []
     return {
+        "photos_incluses": mode=='complete',
+        "photos_fichiers": len(photo_files) if mode=='complete' else 0,
+        "photos_octets": sum(path.stat().st_size for path in photo_files) if mode=='complete' else 0,
         "format": "gruterra-user-backup-v1",
         "mode": mode,
         "base_active_archive": "_app/plantes.db",
         "methode_sqlite": "sqlite-backup",
         "cree_le": datetime.now().isoformat(timespec="seconds"),
-        "contient_elements_prives": contient_prive,
+        "contient_elements_prives": contient_prive or (mode=="complete" and bool(photo_files)),
         "avertissement": _tr('sauvegarde_utilisateur_text_20') if mode == "complete" else _tr('sauvegarde_utilisateur_text_93'),
         "elements": [item.__dict__ for item in elements],
         "restauration_automatique": False,
@@ -119,6 +124,8 @@ def formater_rapport_sauvegarde(manifest: dict) -> str:
         _tr('sauvegarde_utilisateur_text_112').format(v0=_tr('botaneo_update_text_346') if manifest.get('contient_elements_prives') else _tr('botaneo_update_text_346_more')),
         _tr('sauvegarde_utilisateur_text_113_more').format(v0=', '.join(presents) if presents else _tr('sauvegarde_utilisateur_text_113')),
     ]
+    if manifest.get('photos_fichiers'):
+        lignes.append(_tr('photo_backup_summary').format(count=manifest['photos_fichiers'],size=f"{manifest['photos_octets']/1024/1024:.1f}"))
     if absents:
         lignes.append(_tr('sauvegarde_utilisateur_text_116').format(v0=', '.join(absents)))
     avertissement = manifest.get("avertissement")
@@ -143,6 +150,10 @@ def _source(racine, relatif, db_path, config_dir, data_dir):
 
 
 def _ajouter_source(zipf, source, nom, temporaire, *, force_sqlite=False):
+    # Runtime ownership is recreated on startup; copying the locked byte fails
+    # on Windows and restoring this file has no recovery value.
+    if source.name == 'botaneo.instance.lock':
+        return
     # SQLite backup includes committed WAL pages without copying live sidecars.
     if not force_sqlite and source.name.endswith(("-wal", "-shm", "-journal")):
         return
@@ -200,6 +211,12 @@ def creer_sauvegarde_utilisateur(racine, mode="complete", destination=None, *, d
                             if DOSSIER_SAUVEGARDES in parts:
                                 continue
                             if mode == "donnees" and relatif == "_app/data" and any(part in {"config", "_config"} for part in parts[:-1]):
+                                continue
+                            if mode == 'donnees' and relatif == '_app/data' and parts[0]=='plant_photos':
+                                continue
+                            # Indoor weather can reveal occupancy and belongs only
+                            # in the private backup, not the shareable export.
+                            if mode == 'donnees' and relatif == '_app/data' and parts == ('netatmo_interieur_export.sqlite3',):
                                 continue
                             # Never recursively include the archive being built.
                             if fichier.resolve().is_relative_to(dossier.resolve()):

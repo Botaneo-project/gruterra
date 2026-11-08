@@ -1,5 +1,7 @@
 import os
 import sqlite3
+from i18n import traduire_courant as _tr
+from sensor_assignment_boundary import ensure_schema, is_within_assignment, save_unassigned_history
 import math
 from botaneo_dates import vers_local_naif
 from datetime import datetime
@@ -70,6 +72,7 @@ def initialiser_schema():
 
         conn.execute("CREATE INDEX IF NOT EXISTS idx_capteurs_plante ON capteurs(plante_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_capteurs_adresse_active ON capteurs(adresse_ble, actif)")
+        ensure_schema(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_mesures_capteur_date ON mesures(capteur_id, date_heure)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_mesures_date ON mesures(date_heure)")
         conn.commit()
@@ -716,23 +719,32 @@ def associer_capteur_plante(
             f"Le capteur ID {capteur_id} est inactif."
         )
 
+    if capteur[3] is not None:
+        raise ValueError(_tr('sensor_existing_history_move'))
     if get_plante(plante_id) is None:
-        raise ValueError(
-            f"La plante ID {plante_id} n'existe pas."
-        )
+        raise ValueError(f"La plante ID {plante_id} n'existe pas.")
 
     conn = get_connection()
-
-    conn.execute("""
+    conn.execute('BEGIN IMMEDIATE')
+    ensure_schema(conn)
+    if conn.execute("SELECT 1 FROM mesures WHERE capteur_id=? LIMIT 1",(capteur_id,)).fetchone():
+        conn.close()
+        raise ValueError(_tr('sensor_existing_history_move'))
+    changed = conn.execute("""
         UPDATE capteurs
         SET plante_id = ?
         WHERE id = ?
           AND actif = 1
+          AND plante_id IS NULL
     """, (
         plante_id,
         capteur_id
     ))
 
+    if changed.rowcount != 1:
+        conn.rollback()
+        conn.close()
+        raise ValueError(_tr('sensor_pending_changed'))
     conn.commit()
     conn.close()
 
@@ -793,6 +805,7 @@ def deplacer_capteur(
     conn = get_connection()
 
     try:
+        ensure_schema(conn)
         # --------------------------------------------------------
         # Vérification du capteur actuel
         # --------------------------------------------------------
@@ -1207,6 +1220,9 @@ def enregistrer_entrees_historique_miflora(capteur_id, export_historique, import
         if not date_heure_valide(entree.get("date_heure_utc")):
             continue
 
+        if not is_within_assignment(conn,capteur_id,entree.get("date_heure_utc"),history=True):
+            save_unassigned_history(conn,capteur_id,raw_hex,entree.get("date_heure_utc"),entree)
+            continue
         curseur = conn.execute("""
             INSERT OR IGNORE INTO historique_miflora_brut
             (

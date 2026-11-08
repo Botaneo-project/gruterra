@@ -79,11 +79,11 @@ Le système de mise à jour :
 - préserve les données personnelles ;
 - le code actuel ferme Gruterra et attend la fin de l’ancienne instance avant de relancer le même mode ; ce redémarrage automatique reste à confirmer sur le PC de secours après la prochaine release.
 
-Si Gruterra est à jour, aucun remplacement n’est proposé. Le passage 0.1.5-dev → 0.1.6-dev a été testé ; les corrections ultérieures sur main ne font pas encore partie de cette archive.
+Si Gruterra est à jour, aucun remplacement n’est proposé. Les essais historiques 0.1.5 → 0.1.6 ne valident pas la prochaine mise à jour 0.1.7 → 0.1.8 : elle reste à tester. Vérifier la version de l’archive réellement téléchargée et consulter [l’état de version](docs/ETAT_VERSION_0.1.8_DEV.md).
 
 Les données locales à préserver ne doivent pas être envoyées sur GitHub :
 
-- `plantes.db` ;
+- la base active, normalement `_app/plantes.db`, ou celle définie par `BOTANEO_DB_PATH` ;
 - `_config/` ;
 - `_security_backups/` ;
 - `_historique/` ;
@@ -123,3 +123,6 @@ Pour demander de l’aide, indiquez :
 - si vous utilisez le mode démo, Mi Flora, Raspberry Pi ou Netatmo.
 
 Évitez de partager des captures contenant des secrets ou des données privées.
+## Fonctions récentes et assistance
+
+La 0.1.8-dev locale n’est pas encore publiée. Le journal photo utilise Pillow et conserve ses copies dans le dossier de données ; sauvegarder ensemble la base active et ce dossier. L’EXE est un installateur préparant Python et ses dépendances, pas une application autonome validée sans Python. Dans la version locale 0.1.8-dev, le diagnostic dispose d’un export volontaire ; vérifier sa présence dans la version distribuée. Voir [les capteurs](docs/AJOUT_CAPTEUR_BLUETOOTH.md), [les photos](docs/JOURNAL_PHOTO.md) et [le support](docs/SUPPORT_UTILISATEUR.md).

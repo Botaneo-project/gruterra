@@ -1,5 +1,9 @@
 # Capteurs Zigbee via Home Assistant — préparation du 15/10/2026
 
+## État actuel — 26/10/2026
+
+Ce document conserve les étapes de préparation datées. La version locale dispose maintenant des réglages, de la recherche explicite d’entités, du suivi séparé et de la reprise historique après autorisation. Les paragraphes « pas encore appelé » ci-dessous ne décrivent que leur étape historique. Lire en priorité [Reprise et suivi](HOME_ASSISTANT_REPRISE_ET_SUIVI.md). La clé Zigbee reste gérée par Home Assistant. L’ajout Bluetooth avec/sans plante est un [parcours distinct](AJOUT_CAPTEUR_BLUETOOTH.md).
+
 ## Architecture retenue
 
 Capteurs Zigbee → clé USB gérée par Home Assistant → entités Home Assistant → Gruterra.

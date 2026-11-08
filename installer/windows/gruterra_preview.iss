@@ -1,6 +1,6 @@
 ﻿; Local preview installer. No release or code-signing claim.
 #ifndef BuildVersion
-  #define BuildVersion "0.1.7-dev"
+  #define BuildVersion "0.1.8-dev"
 #endif
 
 [Setup]

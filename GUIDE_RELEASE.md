@@ -1,5 +1,9 @@
 # Publier une release Gruterra pour l’auto-update
 
+## État avant prochaine diffusion — 26/10/2026
+
+Dernière publication attestée dans le suivi : 0.1.7-dev du 21/10. Développement local 0.1.8-dev non publié ; candidate du 24/10 à reconstruire. Le journal et l’export de diagnostic existent localement ; vérifier leur inclusion et leurs limites avant diffusion. Vérifier la sélection finale, les secrets, les essais de mise à jour et les limites du test PC vierge. Les commandes ci-dessous sont une procédure à appliquer après validation, pas une autorisation de publication. [Contrôles](docs/PREPARATION_ARCHIVE_CONTROLES.md) · [TODO](TODO.md).
+
 Ce guide sert à publier une archive officielle que le bouton `Update` de Gruterra pourra vérifier puis appliquer.
 
 ## 1. Préparer l’archive locale

@@ -13,4 +13,6 @@ def evenement(event, status=None):
         raise ValueError(_tr('botaneo_journal_text_11'))
     if status is not None and (type(status) is not int or not 100 <= status <= 599):
         raise ValueError(_tr('botaneo_journal_text_15'))
+    from support_diagnostic import emit
+    emit(event, "netatmo", http_status=status)
     _logger.info("event=%s status=%s", event, status if status is not None else "-")

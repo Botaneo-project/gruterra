@@ -54,14 +54,14 @@ download "_app/light_schedule.py" "$COLLECTOR_DIR/light_schedule.py"
 download "_app/weather_protocol.py" "$COLLECTOR_DIR/weather_protocol.py"
 chmod 600 "$COLLECTOR_DIR/weather_protocol.py"
 
-for file in weather_backup.py weather_collect.py weather_outbox.py sync_export.py backup_daily.py backup_manifest.py check_backup_restore.py request_collect.py health_status.py; do
+for file in garden_photos.py garden_store.py weather_backup.py weather_collect.py weather_outbox.py sync_export.py backup_daily.py backup_manifest.py check_backup_restore.py request_collect.py health_status.py; do
   echo "Installation $file"
   backup_if_exists "$COLLECTOR_DIR/$file"
   download "raspberry/$file" "$COLLECTOR_DIR/$file"
   chmod 700 "$COLLECTOR_DIR/$file"
 done
 
-for file in passive_ble.py collector.py status.py web_status.py; do
+for file in history_protocol.py history_store.py web_theme.py web_login.py garden_web.py passive_ble.py collector.py status.py web_status.py; do
   echo "Installation $file"
   backup_if_exists "$COLLECTOR_DIR/$file"
   download "raspberry/collector/$file" "$COLLECTOR_DIR/$file"
@@ -82,6 +82,7 @@ if [ ! -f "$CONFIG_DIR/collector.json" ]; then
   cat > "$CONFIG_DIR/collector.json.example" <<'JSON'
 {
   "device_id": "raspberry-botaneo-01",
+  "interval_seconds": 86400,
   "sensors": [
     "AA:BB:CC:DD:EE:FF"
   ]
@@ -97,7 +98,11 @@ if [ ! -f "$DATA_DIR/collect-state.json" ]; then
 fi
 
 systemctl --user daemon-reload
-systemctl --user enable --now botaneo-collect.timer
+if [ -f "$CONFIG_DIR/collector.json" ]; then
+  systemctl --user enable --now botaneo-collect.timer
+else
+  echo "Collecte non activée : créez d’abord collector.json et installez le collecteur complet."
+fi
 systemctl --user enable --now botaneo-backup.timer
 
 echo

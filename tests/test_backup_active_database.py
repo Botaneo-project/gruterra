@@ -15,6 +15,24 @@ from sauvegarde_utilisateur import creer_sauvegarde_utilisateur
 
 
 class ActiveBackupTests(unittest.TestCase):
+    def test_complete_backup_while_instance_lock_is_held(self):
+        from instance_botaneo import VerrouInstance
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);config=root/'_config';config.mkdir()
+            dbpath=root/'active.db'
+            with closing(sqlite3.connect(dbpath)) as db:
+                db.execute('CREATE TABLE fictive (value TEXT)');db.commit()
+            (config/'settings.json').write_text('{"fictional":true}')
+            lock=VerrouInstance(config/'botaneo.instance.lock')
+            lock.acquerir()
+            try:
+                archive=creer_sauvegarde_utilisateur(root,'complete',db_path=dbpath,config_dir=config,data_dir=root/'data')
+                with zipfile.ZipFile(archive) as z:
+                    self.assertIn('_config/settings.json',z.namelist())
+                    self.assertFalse(any(n.endswith('botaneo.instance.lock') for n in z.namelist()))
+                    self.assertIn('_app/plantes.db',z.namelist())
+            finally:lock.liberer()
+
     def test_external_wal_snapshot_can_be_opened_independently(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)/'installation';root.mkdir()

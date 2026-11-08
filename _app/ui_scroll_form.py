@@ -31,6 +31,10 @@ def create(window,palette):
         return 'break'
     window.bind('<MouseWheel>',wheel,add='+')
     window.bind('<Button-4>',wheel,add='+');window.bind('<Button-5>',wheel,add='+')
+    from ui_palette import polish_controls
+    def finish_style():
+        if window.winfo_exists():polish_controls(window,palette)
+    window.after_idle(finish_style)
     return body,footer
 
 

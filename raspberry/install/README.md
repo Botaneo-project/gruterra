@@ -12,9 +12,9 @@ less install_raspberry.sh
 bash install_raspberry.sh
 ```
 
-Le script installe les fichiers dans `~/botaneo/collector/`, crée les dossiers `config/` et `data/`, installe les timers systemd utilisateur, puis active :
+Le script installe les fichiers dans `~/botaneo/collector/`, crée les dossiers `config/` et `data/`, installe les timers systemd utilisateur :
 
-- `botaneo-collect.timer` : demande une collecte Mi Flora à 06 h, 12 h, 18 h et 23 h.
+- `botaneo-collect.timer` : demande une collecte Mi Flora à 06 h, 12 h, 18 h et 23 h. Il est activé uniquement si `collector.json` existe ; cela ne vérifie pas sa validité ni la disponibilité du collecteur.
 - `botaneo-backup.timer` : sauvegarde quotidienne de la base collecteur.
 
 ## Configuration locale
@@ -45,7 +45,7 @@ systemctl --user status botaneo-backup.timer
 
 ## Notes
 
-Les scripts n’installent pas encore un système complet depuis zéro. Ils supposent que Python, systemd utilisateur et la base du collecteur Gruterra existent ou peuvent être créés. L’objectif est de rendre la partie Raspberry reproductible sans inclure de secrets.
+Les scripts n’installent pas encore un système complet depuis zéro : le collecteur utilise notamment des modules présents dans `releases/20260916/_app` et un processus collecteur distinct, qui ne sont pas installés par ce script. Le timer seul ne suffit donc pas à effectuer une lecture. Ils supposent que Python, systemd utilisateur et la base du collecteur Gruterra existent ou peuvent être créés. L’objectif est de rendre la partie Raspberry reproductible sans inclure de secrets.
 
 ## Test passif Mi Flora
 

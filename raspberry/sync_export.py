@@ -3,6 +3,7 @@ try:
     from installation_paths import installation_root
 except ModuleNotFoundError:
     from raspberry.installation_paths import installation_root
+from datetime import datetime, timezone
 import hashlib
 import json
 import sqlite3
@@ -56,6 +57,21 @@ def export_history_recent(db, device, request=None):
     total = db.execute('SELECT COUNT(*) FROM history_measurements').fetchone()[0]
     return {'version': 1, 'device_id': device, 'rows': rows, 'pending': len(rows), 'mode': 'history_recent', 'history_total': total}
 
+def collection_snapshot(base, db):
+    """No measurement contents, secrets or side effects; additive export metadata."""
+    try:
+        state=json.loads((base/'data/collect-state.json').read_text())
+    except (OSError, ValueError):
+        return None
+    try:
+        runs=[dict(row) for row in db.execute(
+            'SELECT sensor_id,started_at,finished_at,status FROM history_runs ORDER BY started_at DESC LIMIT 100')]
+    except sqlite3.OperationalError:
+        runs=[]
+    return {'running':bool(state.get('running')), 'phase':state.get('phase'),
+            'request_pending':(base/'data/collect.request').exists(), 'history':runs}
+
+
 def collect_now(base, request):
     """Queue the existing collector; never open a second Bluetooth reader."""
     if not isinstance(request, dict):
@@ -77,19 +93,32 @@ def acknowledge(db, device, request):
     if request['device_id'] != device or len(request['rows']) > 500:
         raise ValueError('Invalid acknowledgement')
     with db:
+        newly_confirmed = 0
         for item in request['rows']:
             table = TABLES[item['kind']]
             row = db.execute(f'SELECT * FROM {table} WHERE measurement_id=? AND device_id=?',
                              (item['measurement_id'], device)).fetchone()
             if row is None or digest(payload(row, item['kind'])) != item['digest']:
                 raise ValueError('Acknowledgement mismatch')
-            db.execute(f"UPDATE {table} SET sync_state='confirmed' WHERE measurement_id=?", (item['measurement_id'],))
+            newly_confirmed += db.execute(f"UPDATE {table} SET sync_state='confirmed' WHERE measurement_id=? AND sync_state='pending'", (item['measurement_id'],)).rowcount
+        if newly_confirmed:
+            db.execute('CREATE TABLE IF NOT EXISTS sync_receipt_status (singleton INTEGER PRIMARY KEY CHECK(singleton=1), confirmed_at TEXT NOT NULL, count INTEGER NOT NULL)')
+            db.execute('INSERT INTO sync_receipt_status VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET confirmed_at=excluded.confirmed_at, count=excluded.count', (datetime.now(timezone.utc).isoformat(), newly_confirmed))
     return {'confirmed': len(request['rows'])}
 
 
 if __name__ == '__main__':
     base = installation_root()
     device = json.loads((base/'config/collector.json').read_text())['device_id']
+    if sys.argv[1:] in (['garden_export'], ['garden_ack']):
+        import garden_store
+        path=base/'data/collector.sqlite3'
+        if sys.argv[1]=='garden_export':result=garden_store.export(path,device)
+        else:
+            raw=sys.stdin.read(65537)
+            if len(raw)>65536:raise ValueError('size')
+            result=garden_store.acknowledge(path,device,json.loads(raw))
+        print(json.dumps(result));raise SystemExit(0)
     if sys.argv[1:] in (['lamp_get'], ['lamp_set']):
         from light_schedule import load,save,locked,validate,profile
         payload=sys.stdin.read(524289)
@@ -124,6 +153,7 @@ if __name__ == '__main__':
     try:
         if sys.argv[1:] == ['export']:
             result = export(db, device)
+            result['collection'] = collection_snapshot(base, db)
         elif sys.argv[1:] == ['export_history_recent']:
             payload_text = sys.stdin.read(250001)
             result = export_history_recent(db, device, json.loads(payload_text) if payload_text.strip() else {})

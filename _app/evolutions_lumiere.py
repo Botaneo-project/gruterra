@@ -58,10 +58,12 @@ def lire_evolutions(database, plante_id, maintenant=None):
     connexion = database.get_connection()
     try:
         mesures = connexion.execute('''
-            SELECT m.id, m.date_heure, m.temperature, m.humidite, m.luminosite
+            SELECT m.id, m.date_heure, m.temperature, m.humidite, m.luminosite, NULL, NULL, m.capteur_id
             FROM mesures m JOIN capteurs c ON c.id = m.capteur_id
             WHERE c.plante_id = ? AND m.date_heure >= ?
         ''', (plante_id, debut)).fetchall()
+        from services.light_quality import configured_sensors, mask_light
+        mesures,_=mask_light(mesures,configured_sensors(connexion,plante_id))
     finally:
         connexion.close()
     return analyser_evolutions(mesures, maintenant)

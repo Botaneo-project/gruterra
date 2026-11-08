@@ -1,0 +1,12 @@
+{
+  "ftps": {
+    "host": "ftp.example.invalid",
+    "username": "backup-user"
+  },
+  "mail": {
+    "host": "smtp.example.invalid",
+    "username": "backup@example.invalid",
+    "sender": "backup@example.invalid",
+    "recipient": "owner@example.invalid"
+  }
+}

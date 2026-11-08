@@ -1,5 +1,7 @@
 """Pi first: durable receipts, replay-safe import, acknowledgement after commit."""
 from raspberry_paths import remote_command, remote_backup
+from sensor_assignment_boundary import ensure_schema, is_within_assignment
+from raspberry_history_state import history_state
 
 from i18n import traduire_courant as _tr
 import hashlib
@@ -60,12 +62,13 @@ def transport(config, operation, request=None):
 def import_batch(db_path, batch, config):
     if batch.get('version') != 1 or batch.get('device_id') != config['device_id'] or len(batch['rows']) > 500:
         raise ValueError(_tr('raspberry_sync_text_58'))
-    counts = {'added': 0, 'duplicates': 0, 'undated': 0, 'history_added': 0, 'history_duplicates': 0, 'history_undated': 0, 'current_added': 0, 'current_duplicates': 0, 'current_undated': 0}
+    counts = {'added': 0, 'duplicates': 0, 'undated': 0, 'unassigned': 0, 'history_unassigned': 0, 'current_unassigned': 0, 'history_added': 0, 'history_duplicates': 0, 'history_undated': 0, 'current_added': 0, 'current_duplicates': 0, 'current_undated': 0}
     ack = []
     db = sqlite3.connect(Path(db_path).resolve().as_uri()+'?mode=rw', uri=True, timeout=30)
     try:
         db.execute('PRAGMA synchronous=FULL')
         db.execute('BEGIN IMMEDIATE')
+        ensure_schema(db)
         db.execute('''CREATE TABLE IF NOT EXISTS raspberry_receipts (
             device_id TEXT NOT NULL, measurement_id TEXT NOT NULL, digest TEXT NOT NULL,
             payload TEXT NOT NULL, received_at TEXT NOT NULL, disposition TEXT NOT NULL,
@@ -88,9 +91,9 @@ def import_batch(db_path, batch, config):
                 counts['duplicates'] += 1
                 counts[row['kind'] + '_duplicates'] += 1
             else:
-                sensors = db.execute('SELECT id,plante_id,actif FROM capteurs WHERE UPPER(adresse_ble)=?',
+                sensors = db.execute('SELECT id,plante_id,actif FROM capteurs WHERE UPPER(adresse_ble)=? AND actif=1',
                                      (row['sensor_id'].upper(),)).fetchall()
-                if row['sensor_id'].upper() not in [s.upper() for s in config['sensors']] or len(sensors) != 1 or sensors[0][1] is None or not sensors[0][2]:
+                if row['sensor_id'].upper() not in [s.upper() for s in config['sensors']] or len(sensors) != 1 or not sensors[0][2]:
                     raise ValueError(_tr('raspberry_sync_text_90'))
                 values = [row[k] for k in ('temperature_c', 'moisture_percent', 'illuminance_lux', 'conductivity_us_cm')]
                 if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values) or not -20 <= values[0] <= 60 or not 0 <= values[1] <= 100 or min(values[2:]) < 0:
@@ -106,7 +109,8 @@ def import_batch(db_path, batch, config):
                         raise ValueError(_tr('raspberry_sync_text_102'))
                     # Legacy archive deduplicates by raw frame; keep only dated historical rows.
                     # A row without reliable date is acknowledged as undated, but not stored.
-                    if row['measured_at'] and row['time_quality'] == 'estimated_from_sensor_clock':
+                    if (sensors[0][1] is not None and row['measured_at'] and row['time_quality'] == 'estimated_from_sensor_clock'
+                            and is_within_assignment(db,sensors[0][0],row['measured_at'],history=True)):
                         db.execute('''INSERT OR IGNORE INTO historique_miflora_brut
                             (capteur_id,index_capteur,timestamp_capteur,date_heure_utc,temperature,
                              humidite,luminosite,conductivite,raw_hex,import_date,statut)
@@ -118,15 +122,26 @@ def import_batch(db_path, batch, config):
                         raw = bytes.fromhex(row['raw']).hex()
                     except (TypeError, ValueError):
                         raw = str(row['raw'])
-                disposition = 'undated'
+                disposition = 'unassigned' if sensors[0][1] is None else 'undated'
                 quality = 'estimated_from_sensor_clock' if row['kind'] == 'history' else 'ntp'
                 if row['measured_at'] and row['time_quality'] == quality:
                     instant = vers_utc(row['measured_at'])
-                    if instant is None or instant > vers_utc(iso_utc()):
+                    # Independently synchronized clocks can differ slightly. Keep
+                    # the original timestamp, while rejecting material future dates.
+                    if instant is None or instant > datetime.now(timezone.utc) + timedelta(seconds=5):
                         raise ValueError('Date invalide.')
                     date = iso_depuis_local(row['measured_at'])
                     if not date:
                         raise ValueError('Date invalide.')
+                    if sensors[0][1] is None or not is_within_assignment(db,sensors[0][0],row['measured_at'],history=row['kind']=='history'):
+                        # Preserve the exact observation in its durable receipt, not in
+                        # plant history. A later association must not rewrite its context.
+                        counts['unassigned'] += 1
+                        counts[row['kind']+'_unassigned'] += 1
+                        db.execute('INSERT INTO raspberry_receipts VALUES (?,?,?,?,?,?)',
+                                   (row['device_id'],row['measurement_id'],checksum,json.dumps(row),iso_utc(),'unassigned'))
+                        ack.append({'kind':row['kind'],'measurement_id':row['measurement_id'],'digest':checksum})
+                        continue
                     # History contains internal time: absorb clock estimation drift.
                     tolerance = 120 if row['kind'] == 'history' else 1
                     duplicate = db.execute('''SELECT 1 FROM mesures WHERE capteur_id=?
@@ -160,7 +175,7 @@ def synchronize(config=None, sender=transport, db_path=None, collect_now=False, 
     if config.get('away') or not config.get('enabled'):
         return {'ok': False, 'message': _tr('raspberry_sync_text_157')}
     with LOCK:
-        totals = {'added': 0, 'duplicates': 0, 'undated': 0, 'history_added': 0, 'history_duplicates': 0, 'history_undated': 0, 'current_added': 0, 'current_duplicates': 0, 'current_undated': 0}
+        totals = {'added': 0, 'duplicates': 0, 'undated': 0, 'unassigned': 0, 'history_unassigned': 0, 'current_unassigned': 0, 'history_added': 0, 'history_duplicates': 0, 'history_undated': 0, 'current_added': 0, 'current_duplicates': 0, 'current_undated': 0}
         pending_remaining = None
         wait_deadline = time.monotonic() + 120
         fresh_after = datetime.now(timezone.utc) - timedelta(seconds=5)
@@ -171,6 +186,9 @@ def synchronize(config=None, sender=transport, db_path=None, collect_now=False, 
         collect_message = ''
         collect_status = None
         collect_accepted = None
+        running_retry_done = False
+        history_status = 'unknown'
+        history_completion_seen = False
         try:
             if collect_now:
                 try:
@@ -191,13 +209,21 @@ def synchronize(config=None, sender=transport, db_path=None, collect_now=False, 
                     collect_status = 'unavailable'
                     collect_accepted = False
                     collect_message = _tr('raspberry_sync_text_185').format(v0=collect_error)
+            garden_message = ''
+            if sender is transport and db_path is None:
+                try:
+                    from garden_sync import synchronize as sync_garden
+                    count=sync_garden(config,database.DB_PATH,sender)
+                    garden_message=' '+_tr('garden_sync_ok').format(count=count)
+                except Exception:
+                    garden_message=' '+_tr('garden_sync_pending')
             # Bounded work: remaining batches resume at the next retry.
             for _ in range(81):
                 batch = sender(config, 'export')
                 pending_remaining = max(int(batch.get('pending', 0)) - len(batch.get('rows', [])), 0)
                 counts, ack = import_batch(db_path or database.DB_PATH, batch, config)
                 for key in totals:
-                    totals[key] += counts[key]
+                    totals[key] += counts.get(key,0)
                 if batch['rows']:
                     imported_batches += 1
                 for row in batch['rows']:
@@ -211,8 +237,31 @@ def synchronize(config=None, sender=transport, db_path=None, collect_now=False, 
                         raise ValueError(_tr('raspberry_sync_text_241'))
                 if batch['pending'] <= len(batch['rows']):
                     fresh_confirmed = bool(wanted_sensors) and wanted_sensors <= fresh_sensors
+                    # A request made during the current-read phase is not queued by
+                    # the Pi. Once that cycle has ended, request one replacement if
+                    # it did not produce all the readings required by this attempt.
+                    collection = batch.get('collection')
+                    if (collect_now and not fresh_confirmed and collect_status == 'running'
+                            and collect_accepted is False and not running_retry_done
+                            and isinstance(collection, dict)
+                            and collection.get('running') is False
+                            and collection.get('request_pending') is False
+                            and time.monotonic() < wait_deadline):
+                        running_retry_done = True
+                        retry = sender(config, 'collect_now', request)
+                        collect_status = retry.get('status')
+                        collect_accepted = retry.get('accepted')
+                    history_status = history_state(batch.get('collection'), wanted_sensors, fresh_after) if collect_now else 'unknown'
                     collection_pending = collect_now and not fresh_confirmed and collect_status in ('pending', 'running')
-                    if collection_pending and time.monotonic() < wait_deadline:
+                    history_pending = (collect_now and fresh_confirmed and history_status == 'pending') or (not collect_now and isinstance(batch.get('collection'),dict) and (batch['collection'].get('running') or batch['collection'].get('request_pending')))
+                    if history_status != 'complete':
+                        history_completion_seen = False
+                    # Completion metadata can race with the preceding SELECT of outbox rows.
+                    # Drain once more after first observing completion, before confirming it.
+                    if collect_now and fresh_confirmed and history_status == 'complete' and not history_completion_seen:
+                        history_completion_seen = True
+                        continue
+                    if (collection_pending or history_pending) and time.monotonic() < wait_deadline:
                         wait_message = _tr('raspberry_sync_text_200')
                         time.sleep(2)
                         continue
@@ -220,7 +269,7 @@ def synchronize(config=None, sender=transport, db_path=None, collect_now=False, 
                         return {'ok': False, 'message': _tr('sync_fresh_still_pending'),
                                 'collection_pending': collection_pending, 'fresh_measurement_confirmed': False,
                                 'collect_status': collect_status, 'collect_accepted': collect_accepted,
-                                'pending_remaining': pending_remaining or 0, **totals}
+                                'pending_remaining': pending_remaining or 0, 'fresh_sensor_ids': sorted(fresh_sensors), **totals}
 
                     backup_message = ''
                     if sender is transport and db_path is None:
@@ -235,13 +284,18 @@ def synchronize(config=None, sender=transport, db_path=None, collect_now=False, 
                             backup_message += ' ' + sync_lamp(config)
                         except Exception:
                             backup_message += _tr('lamp_sync_retry')
+                    backup_message += garden_message
+                    if collect_now:
+                        backup_message += ' ' + _tr('raspberry_history_' + history_status)
+                    if totals['unassigned']:
+                        backup_message += ' '+_tr('raspberry_unassigned_kept').format(count=totals['unassigned'])
                     attente_message = ''
                     if pending_remaining:
                         attente_message = _tr('raspberry_sync_text_213').format(v0=pending_remaining)
                     history_message = (
                         _tr('raspberry_sync_text_215').format(v0=totals['history_added'], v1=totals['history_duplicates'], v2=totals['history_undated'])
                     )
-                    return {'backup_message': backup_message, 'ok': True, 'fresh_measurement_confirmed': fresh_confirmed if collect_now else None, 'collection_pending': False, 'message': collect_message + wait_message + backup_message + ' ' + _tr('raspberry_sync_text_219').format(v0=totals['added'], v1=totals['duplicates'], v2=totals['undated']) + history_message + attente_message, 'collect_status': collect_status, 'collect_accepted': collect_accepted, 'pending_remaining': pending_remaining or 0, **totals}
+                    return {'backup_message': backup_message, 'ok': True, 'fresh_measurement_confirmed': fresh_confirmed if collect_now else None, 'collection_pending': False, 'history_status': history_status, 'history_complete': history_status == 'complete', 'history_pending': bool(history_pending), 'fresh_sensor_ids': sorted(fresh_sensors), 'message': collect_message + wait_message + backup_message + ' ' + _tr('raspberry_sync_text_219').format(v0=totals['added'], v1=totals['duplicates'], v2=totals['undated']) + history_message + attente_message, 'collect_status': collect_status, 'collect_accepted': collect_accepted, 'pending_remaining': pending_remaining or 0, **totals}
                 if imported_batches >= 20:
                     break
             raise RuntimeError(_tr('raspberry_sync_text_220'))

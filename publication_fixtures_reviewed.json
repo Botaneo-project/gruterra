@@ -1,5 +1,5 @@
 {
-  "_app/home_assistant_ui.py": "6b7d00654c387e409f313db22b0ef09f76784a818f8b0bc75bddd4c9b8d82e91",
+  "_app/home_assistant_ui.py": "1291da59788308f589edd6f72c71afe5ce7cf6ae67897474d4a49e2a580d84e2",
   "tests/test_arome_credentials_ui.py": "67b6046db44ef2c0f59a808d27ea53af12365bdb467256c594b721e751e47e07",
   "tests/test_contribution_api_prive.py": "2f1257a0c28b14d8e50a8cafe13fc31c3e69fb20f6e22c58ed81a62c35eb7bf1",
   "tests/test_contribution_identite.py": "7161d2449a028f537d2359591fbfebf916fc7d4e406f2372cff1a26f7ded7d33",
@@ -14,7 +14,13 @@
   "tests/test_netatmo_pi_credentials_ui.py": "08f7ec18aa9ca98b8808dd493601fcf1cd638a98d51a10537308e1320c191d01",
   "tests/test_publication_values.py": "5184140219042c697d3f49d60383a7466a070e737d94cee2c5c64bdc96c711bf",
   "tests/test_weather_collection.py": "9964a1fd85a052359f098c922d521fded02779032924d114ba09d1e50c231011",
-  "tests/test_windows_installer_builder.py": "14bee28f4f1d195bb923ac49817e00ef6ee994ec0c883c5c5424982c325301f6",
+  "tests/test_windows_installer_builder.py": "cbc4114b8afe93cb8f0a77a94dd1400b17accfa22bf2efdfae49d0b70e01e48e",
   "tests/test_ha_archive_indexes.py": "41f8b3d77d005e806c21cb9fa69261288f4d38c9a09e594f12d02ac544530acb",
-  "tests/test_ha_graph_selection.py": "f4547c575e2171f11e72b652fb6472702c19dcb318707665b08e3929d730ee9c"
+  "tests/test_ha_graph_selection.py": "f4547c575e2171f11e72b652fb6472702c19dcb318707665b08e3929d730ee9c",
+  "tests/test_garden_http.py": "5c7922a5995a5651585e87a25e78d2ae5695f3b4a8f117b6fec19373b8dd13e4",
+  "tests/test_sensor_discovery.py": "9ce3a5b640734da44dc5595b3c6f00039a11348e74e158cd6ba7a479d0be1fd6",
+  "tests/test_support_diagnostic.py": "51a2f834551a2c8d0383a32e30e4f019a17b02fd0d4102822672b8aebaf8b730",
+  "tests/test_web_login.py": "67e32571827a2c18f06c6a88aa27d6b3d9a93bafbbcc33b6002186e3b1701de6",
+  "tests/test_netatmo_history_core.py": "69bf26636b042d9770d4bce64b031d2f2787b248e7fb861224a64fbaa4d78628",
+  "tests/test_reprise_longue_netatmo.py": "1396248095cec336aa9b4ec31eaa8ede0fceb2a3575a4b308ab222d1b86801c1"
 }

@@ -50,8 +50,8 @@ def load_summary():
         from home_assistant_demo import preview
         from home_assistant_timing import timing
         records=preview()['records']
-        mappings=[{k:r[k] for k in ('hardware_id','model','metric','test_data')} for r in records]
-        return {'ok':True,'demo':True,'devices':summarize(mappings,[{**r,**timing(r)} for r in records])}
+        mappings=[{**{k:r[k] for k in ('hardware_id','model','metric','test_data')},'plant_id':4} for r in records]
+        return {'ok':True,'demo':True,'devices':summarize(mappings,[{**r,**timing(r)} for r in records],plant_names={4:'Pothos démo'})}
     from botaneo_config import CONFIG_DIR,DATA_DIR,lire_json
     from home_assistant_view import read_rows,plants
     path=CONFIG_DIR/'home_assistant.local.json'
@@ -120,7 +120,14 @@ def card(parent,palette):
             for row in device['metrics']:label(metric_line(row),palette['TEXT'])
         from home_assistant_dashboard import open_window
         tk.Button(frame,text=t('ha_view_title'),command=lambda:open_window(parent.winfo_toplevel(),palette),bg=palette['LIGHT_BLUE'],fg=palette['BLUE']).pack(anchor='w',padx=12,pady=(4,10))
-        frame.bind('<Configure>',lambda e:[w.configure(wraplength=max(140,e.width-26)) for w in labels])
+        previous_width=[None]
+        def wrap_labels(event):
+            if previous_width[0]==event.width:return
+            previous_width[0]=event.width
+            length=max(160,event.width-26)
+            for widget in labels:
+                if int(widget.cget('wraplength'))!=length:widget.configure(wraplength=length)
+        frame.bind('<Configure>',wrap_labels)
         timer=frame.after(60000,refresh)
     event_root=frame._root()
     bindings={event:event_root.bind(event,lambda event:refresh(),add='+') for event in ('<<GruterraAssociationsChanged>>','<<GruterraDataChanged>>')}

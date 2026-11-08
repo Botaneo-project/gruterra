@@ -407,15 +407,35 @@ def synchroniser_capteur_prioritaire_sync(capteur_id=None, reason="post_arrosage
     return asyncio.run(synchroniser_capteur_prioritaire(capteur_id, reason))
 
 
+def _resultat_raspberry_capteur(resultat, capteur, premier):
+    """One Pi cycle is shared; never infer an individual reading from another sensor."""
+    result = dict(resultat)
+    sensors = resultat.get('fresh_sensor_ids')
+    if sensors is not None:
+        received = str(capteur[2]).upper() in {str(value).upper() for value in sensors}
+        result['fresh_measurement_confirmed'] = received
+        result['ok'] = received
+    if not premier:
+        for key in ('added','duplicates','history_added','history_duplicates','current_added','current_duplicates','unassigned'):
+            result[key] = 0
+    result.update(capteur_id=capteur[0],nom=capteur[1],collecteur='raspberry')
+    return result
+
+
 async def synchroniser_tous(on_progress=None):
     capteurs = [c for c in database.get_capteurs() if c[8]]
     resultats = []
+    raspberry_result = None
     for index, capteur in enumerate(capteurs, 1):
         if on_progress:
             on_progress(index, len(capteurs), capteur[1])
         try:
             if raspberry_sync.owned(capteur[2]):
-                resultat = await synchroniser_capteur_prioritaire(capteur[0], reason="sync_manuelle_pc")
+                premier = raspberry_result is None
+                if premier:
+                    try: raspberry_result = await synchroniser_capteur_prioritaire(capteur[0], reason="sync_manuelle_pc")
+                    except Exception: raspberry_result = {'ok':False,'message':_tr('sync_miflora_text_454'),'fresh_sensor_ids':[]}
+                resultat = _resultat_raspberry_capteur(raspberry_result,capteur,premier)
             else:
                 resultat = await synchroniser_capteur(capteur[0])
         except Exception:
@@ -442,6 +462,8 @@ async def synchroniser_tous_avec_historique(on_progress=None):
 
     capteurs = [c for c in database.get_capteurs() if c[8]]
     resultats = []
+    raspberry_result = None
+    raspberry_history = None
 
     for index, capteur in enumerate(capteurs, 1):
         if on_progress:
@@ -452,11 +474,11 @@ async def synchroniser_tous_avec_historique(on_progress=None):
                 if on_progress:
                     on_progress(index, total, capteur[1], "historique_detail", info)
 
-            historique = await importer_historique_capteur(
-                capteur[0],
-                force_pc=False,
-                on_progress=historique_progress
-            )
+            if raspberry_sync.owned(capteur[2]) and raspberry_history is not None:
+                historique = raspberry_history
+            else:
+                historique = await importer_historique_capteur(capteur[0], force_pc=False, on_progress=historique_progress)
+                if raspberry_sync.owned(capteur[2]): raspberry_history = historique
         except Exception as erreur:
             historique = {
                 'ok': False,
@@ -470,7 +492,11 @@ async def synchroniser_tous_avec_historique(on_progress=None):
 
         try:
             if raspberry_sync.owned(capteur[2]):
-                mesure = await synchroniser_capteur_prioritaire(capteur[0], reason="sync_manuelle_pc")
+                premier = raspberry_result is None
+                if premier:
+                    try: raspberry_result = await synchroniser_capteur_prioritaire(capteur[0], reason="sync_manuelle_pc")
+                    except Exception: raspberry_result = {'ok':False,'message':_tr('sync_miflora_text_454'),'fresh_sensor_ids':[]}
+                mesure = _resultat_raspberry_capteur(raspberry_result,capteur,premier)
             else:
                 mesure = await synchroniser_capteur(capteur[0])
         except Exception:
@@ -500,6 +526,8 @@ async def synchroniser_tous_avec_historique(on_progress=None):
             'raspberry_duplicates': mesure.get('duplicates', 0) or 0,
             'collect_accepted': mesure.get('collect_accepted'),
             'collection_pending': mesure.get('collection_pending', False),
+            'history_pending': mesure.get('history_pending', False),
+            'history_status': mesure.get('history_status'),
             'fresh_measurement_confirmed': mesure.get('fresh_measurement_confirmed'),
             'pending_remaining': mesure.get('pending_remaining'),
             'capteur_id': capteur[0],

@@ -1,5 +1,9 @@
 # Historique pendant l’éclairage — interface du 15/10/2026
 
+## Changement d’heure — 25/10/2026
+
+Dans la version locale, les dates avec fuseau conservent deux instants distincts pendant l’heure répétée. Le graphique d’éclairage et les écarts utilisent le temps écoulé ; les plages restent définies en heure de Paris. Les dates anciennes sans fuseau ne sont pas reconstituées automatiquement. Cela ne constitue pas une migration UTC complète des bases PC/Pi. [État courant](ETAT_VERSION_0.1.8_DEV.md).
+
 Après relance de Gruterra : fiche plante → Historique → Historique pendant l’éclairage.
 
 - Horaires d’allumage/extinction en haut, boutons d’enregistrement et de synchronisation Pi séparés des données.

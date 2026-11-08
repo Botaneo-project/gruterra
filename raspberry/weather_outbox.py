@@ -1,4 +1,5 @@
 """Durable weather outbox. No API calls, OAuth or scheduled collection."""
+from datetime import datetime, timezone
 import json
 import sqlite3
 from contextlib import closing
@@ -81,8 +82,12 @@ def acknowledge(path, device_id, request):
                 if found is None:
                     raise ValueError('weather_ack_unknown_revision')
                 validate_row(json.loads(found[0]))
+            newly_confirmed = 0
             for row in request['rows']:
-                db.execute('UPDATE weather_outbox_v1 SET confirmed=1 WHERE observation_id=? AND revision_hash=?', (row['observation_id'], row['revision_hash']))
+                newly_confirmed += db.execute('UPDATE weather_outbox_v1 SET confirmed=1 WHERE observation_id=? AND revision_hash=? AND confirmed=0', (row['observation_id'], row['revision_hash'])).rowcount
+            if newly_confirmed:
+                db.execute('CREATE TABLE IF NOT EXISTS sync_receipt_status (singleton INTEGER PRIMARY KEY CHECK(singleton=1), confirmed_at TEXT NOT NULL, count INTEGER NOT NULL)')
+                db.execute('INSERT INTO sync_receipt_status VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET confirmed_at=excluded.confirmed_at, count=excluded.count', (datetime.now(timezone.utc).isoformat(), newly_confirmed))
             db.commit()
         except BaseException:
             db.rollback()

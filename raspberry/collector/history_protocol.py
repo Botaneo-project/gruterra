@@ -115,9 +115,11 @@ async def lire_historique(client, adresse, on_start=None, on_entry=None, start_i
                 entree['timestamp_capteur'],
                 export.get('clock_before')
             )
-            export['entries'].append(entree)
             if on_entry:
                 on_entry(entree)
+            # Advance only after the caller has durably accepted the record.
+            # Otherwise a storage failure would skip this index on retry.
+            export['entries'].append(entree)
         except Exception as erreur:
             erreurs.append({
                 'index': index,

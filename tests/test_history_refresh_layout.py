@@ -5,6 +5,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 import unittest
+import sqlite3
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'_app'))
@@ -32,7 +33,9 @@ class HistoryRefreshLayoutTests(unittest.TestCase):
     def fixture(self, stack):
         rows=[(1,'2026-10-17T08:00:00',20,23,100,50,None,1),
               (2,'2026-10-18T08:00:00',21,24,200,50,None,1)]
-        stack.enter_context(patch.object(database,'get_connection',side_effect=AssertionError('real database forbidden')))
+        # In-memory policy DB: no real DB access and default policy remains readable.
+        stack.enter_context(patch.object(database,'get_connection',side_effect=lambda:sqlite3.connect(':memory:')))
+        stack.enter_context(patch.object(database,'get_capteurs',return_value=[]))
         stack.enter_context(patch.object(database,'get_plante',return_value=(1,'Fictional plant')))
         measurements=stack.enter_context(patch.object(database,'get_mesures',side_effect=lambda **kw:list(rows)))
         for name in ('get_arrosages_plante','get_journal_plante','get_reperes_analyse_actifs'):
@@ -52,7 +55,7 @@ class HistoryRefreshLayoutTests(unittest.TestCase):
                         win=history.ouvrir_historique(self.root,1)
                         try:
                             win.geometry('860x600');win.update()
-                            buttons=[w for w in descendants(win) if isinstance(w,ttk.Button)]
+                            buttons=[w for w in descendants(win) if isinstance(w,(tk.Button,ttk.Button))]
                             for key in ('refresh_plain','copy_day','copy_summary','compare_days','cycles','normal_order','lighting_close'):
                                 button=next(w for w in buttons if w.cget('text')==t(key))
                                 self.assertTrue(button.winfo_ismapped(),key)

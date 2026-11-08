@@ -513,6 +513,7 @@ class TestImportRaspberry(BaseTemporaireMixin, unittest.TestCase):
         db.initialiser_schema()
         plante_id = db.ajouter_plante("Crassula", "Crassula ovata")
         capteur_id = db.ajouter_capteur("Mi Flora", "AA:BB:CC:DD:EE:FF", plante_id)
+        with db.get_connection() as conn: conn.execute("UPDATE sensor_assignment_boundaries SET started_utc=? WHERE sensor_id=?", ("2020-01-01T00:00:00Z",capteur_id))
         raspberry_sync = importlib.import_module("raspberry_sync")
         config = {
             "device_id": "pi-test",
@@ -553,6 +554,7 @@ class TestImportRaspberry(BaseTemporaireMixin, unittest.TestCase):
         db.initialiser_schema()
         plante_id = db.ajouter_plante("Crassula", "Crassula ovata")
         capteur_id = db.ajouter_capteur("Mi Flora", "AA:BB:CC:DD:EE:FF", plante_id)
+        with db.get_connection() as conn: conn.execute("UPDATE sensor_assignment_boundaries SET started_utc=? WHERE sensor_id=?", ("2020-01-01T00:00:00Z",capteur_id))
         raspberry_sync = importlib.import_module("raspberry_sync")
         config = {
             "device_id": "pi-test",

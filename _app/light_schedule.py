@@ -4,7 +4,7 @@ import math
 import os
 import re
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,6 +12,20 @@ def date_eclairage(value):
     """Naive local readings stay local; aware readings use the schedule's Paris zone."""
     at = value if isinstance(value, datetime) else datetime.fromisoformat(value.replace('Z', '+00:00'))
     return at.astimezone(ZoneInfo('Europe/Paris')).replace(tzinfo=None) if at.tzinfo else at
+
+
+def instant_eclairage(value):
+    """Sort on elapsed time; legacy naive dates use the Paris wall-clock convention."""
+    at = value if isinstance(value, datetime) else datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=ZoneInfo('Europe/Paris'))
+    return at.astimezone(timezone.utc)
+
+
+def identite_instant(value):
+    # An ambiguous legacy wall time cannot be equated to a known UTC instant.
+    at = value if isinstance(value, datetime) else datetime.fromisoformat(value.replace('Z', '+00:00'))
+    return ('utc', instant_eclairage(at)) if at.tzinfo else ('local', at)
 
 
 def validate(start, end):
@@ -115,4 +129,38 @@ def analyse(points, start, end):
             groups.setdefault(day.isoformat(), []).append(dict(point, lux=value))
         except (ValueError, TypeError, KeyError):
             continue
-    return [dict(day=day,count=len(rows),mean=sum(p['lux'] for p in rows)/len(rows),minimum=min(p['lux'] for p in rows),maximum=max(p['lux'] for p in rows),points=sorted(rows,key=lambda p:date_eclairage(p['at']))) for day,rows in sorted(groups.items(),reverse=True)]
+    return [dict(day=day,count=len(rows),mean=sum(p['lux'] for p in rows)/len(rows),minimum=min(p['lux'] for p in rows),maximum=max(p['lux'] for p in rows),points=sorted(rows,key=lambda p:instant_eclairage(p['at']))) for day,rows in sorted(groups.items(),reverse=True)]
+
+
+def selected_window_summary(points, item):
+    """Arithmetic mean of distinct observed instants, never a full-window estimate."""
+    unique={}
+    for point in points:
+        try:
+            at=identite_instant(point['at']);value=float(point['lux'])
+            if math.isfinite(value) and value>=0:unique.setdefault(at,set()).add(value)
+        except (ValueError,TypeError,KeyError,AttributeError):continue
+    clean=[{'at':at.isoformat(),'lux':next(iter(values))} for (_,at),values in unique.items() if len(values)==1]
+    groups=analyse_profile(clean,item)
+    values=[point['lux'] for group in groups for point in group['points']]
+    windows=sorted({group['start']+'–'+group['end'] for group in groups})
+    return {'mean':sum(values)/len(values) if len(values)>=3 else None,'count':len(values),
+            'hours':', '.join(windows) if windows else item['start']+'–'+item['end']}
+
+
+def recent_light_comparison(points, item):
+    """Last 24 elapsed hours ending at the latest reading; observed means only."""
+    unique={}
+    for point in points:
+        try:
+            identity=identite_instant(point['at']);value=float(point['lux'])
+            if math.isfinite(value) and value>=0:unique.setdefault(identity,set()).add(value)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
+    clean=[{'at':at.isoformat(),'lux':next(iter(values))} for (_,at),values in unique.items() if len(values)==1]
+    if not clean:return {'count':0,'mean':None,'start':None,'end':None,'window':None}
+    end=max(instant_eclairage(p['at']) for p in clean);start=end-timedelta(hours=24)
+    recent=[p for p in clean if start<=instant_eclairage(p['at'])<=end]
+    vals=[p['lux'] for p in recent]
+    result={'count':len(vals),'mean':sum(vals)/len(vals) if len(vals)>=3 else None,'start':start,'end':end,'window':None}
+    if item:result['window']=selected_window_summary(recent,item)
+    return result

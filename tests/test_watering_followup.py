@@ -14,6 +14,7 @@ class FollowupTests(unittest.TestCase):
         mock=patch.object(database,'get_connection',side_effect=lambda:sqlite3.connect(self.path));mock.start();self.addCleanup(mock.stop)
         mock=patch.object(database,'_SCHEMA_INITIALISE',False);mock.start();self.addCleanup(mock.stop)
         database.initialiser_schema();self.plant=database.ajouter_plante('Fictional plant','fictional')
+        self.addCleanup(schedule.release,self.plant)
         self.time=datetime.now().replace(microsecond=0)
         self.water=database.enregistrer_arrosage_plante(self.plant,self.time.isoformat(),quantite_ml=40)
     def test_due_time_separate_request_survives_reload_and_no_early_claim(self):
@@ -24,6 +25,7 @@ class FollowupTests(unittest.TestCase):
         self.assertFalse(schedule.claim(ids[1],self.time+timedelta(minutes=9,seconds=59)))
         self.assertTrue(schedule.claim(ids[0],self.time))
         database.marquer_collecte_prioritaire_tentee(ids[0],statut='reussie')
+        schedule.release(self.plant)
         self.assertIn((ids[1],self.plant),schedule.due_requests(self.time+timedelta(minutes=10)))
         self.assertTrue(schedule.claim(ids[1],self.time+timedelta(minutes=10)))
         self.assertFalse(schedule.claim(ids[1],self.time+timedelta(minutes=10)))

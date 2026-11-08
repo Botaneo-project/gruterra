@@ -32,3 +32,18 @@ Exécuter `python -X utf8 -B prepare_release.py --check-files` avant constructio
 ## Vérifier la démo depuis une extraction
 
 Avant diffusion, vérifier aussi les nouveaux écrans depuis une copie extraite sans accès aux dossiers privés du développeur. Ne pas confondre un test avec les bibliothèques déjà installées et un essai d’installation complète sur PC vierge. Un ZIP candidat de contrôle doit être identifié comme non officiel et ne doit pas modifier le manifeste de mise à jour.
+
+## Règle permanente : maintenir les textes À propos
+
+À chaque ajout, modification, retrait ou activation d’une fonctionnalité, relire et actualiser si nécessaire les textes d’À propos en français et en anglais dans le même changement. Vérifier leur concordance avec le code et la version installée, les intégrations nécessitant une configuration, les limites des mesures et les fonctions encore en préparation. Ne pas présenter une fonction préparée comme activée, ni la version locale comme la dernière release publiée.
+
+Checklist de fin de changement :
+- [ ] À propos FR/EN vérifié ; textes actualisés si le comportement ou la disponibilité a changé.
+- [ ] Démo et guide cohérents avec les fonctions présentées.
+- [ ] Aucun secret ou identifiant privé ajouté aux textes.
+
+Cette règle concerne le suivi du développement ; elle n’ajoute aucun événement aux données des plantes.
+
+## Règle permanente : dépendances et fonctionnement sans équipement
+
+Pour chaque fonctionnalité ou modification, consulter et actualiser `docs/DEPENDANCES_ET_MODES_DEGRADES.md`. Identifier les dépendances indispensables et facultatives, vérifier les modes dégradés et la reprise, les fichiers nécessaires aux installations et mises à jour, et le diagnostic sans données privées. Tester les configurations minimales et documenter les essais réalisés et les limites. Une intégration facultative indisponible ne doit pas bloquer les fonctions locales indépendantes. Préserver les données et ne jamais activer silencieusement une collecte ou un partage.

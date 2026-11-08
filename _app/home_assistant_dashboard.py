@@ -4,7 +4,19 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 
-def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
+def period_bounds(period, day='', now=None):
+    now=now or datetime.now(timezone.utc)
+    if period=='all':return None,None
+    if period in ('24h','7d'):
+        return (now-timedelta(hours=24 if period=='24h' else 168)).isoformat(),now.isoformat()
+    if period!='day':raise ValueError('invalid_period')
+    try:date=datetime.strptime(day,'%d/%m/%Y').date()
+    except ValueError:date=datetime.strptime(day,'%Y-%m-%d').date()
+    begin=datetime.combine(date,datetime.min.time(),ZoneInfo('Europe/Paris'))
+    return begin.astimezone(timezone.utc).isoformat(),(begin+timedelta(days=1)).astimezone(timezone.utc).isoformat()
+
+
+def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None,host=None,on_close=None,navigation_state=None):
     import os
     import tkinter as tk
     from tkinter import ttk,messagebox
@@ -20,7 +32,8 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
     from meteo_nappes import harmoniser
     from ui_scroll_form import create
     from ui_data_events import notifier_donnees_modifiees
-    window=tk.Toplevel(parent)
+    palette=dict(palette)
+    window=host if host is not None else tk.Toplevel(parent)
     window.title(t('ha_view_title'))
     window.geometry('980x680');window.minsize(560,440)
     body,footer=create(window,palette);footer.columnconfigure(0,weight=1)
@@ -40,18 +53,24 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
     toolbar=tk.Frame(body);toolbar.pack(fill='x',padx=14)
     metrics=('soil_moisture','air_humidity','temperature','illuminance')
     metric_labels=[t('ha_metric_'+key) for key in metrics]
-    selected_metric=tk.StringVar(value=metric_labels[0])
+    view_state=navigation_state if navigation_state is not None else {}
+    selected_metric=tk.StringVar(value=metric_labels[metrics.index(view_state['metric'])] if view_state.get('metric') in metrics else metric_labels[0])
+    selected_metric.trace_add('write',lambda *args:view_state.update(metric=metrics[metric_labels.index(selected_metric.get())]))
     metric=tk.OptionMenu(toolbar,selected_metric,*metric_labels,command=lambda value:reload())
     metric.pack(anchor='w')
     from sensor_source_policy import hardware_id
+    def device_name(mapping):
+        model=str(mapping.get('model',''))
+        category=t('ha_device_soil') if model=='ZS-304Z' else t('ha_device_light') if model=='ZG-106Z' else t('ha_view_device_filter')
+        return category+' · '+model
     devices={}
     device_mappings=mappings
-    if demo:
+    if demo and plant_id in (None, 4):
         device_mappings=[{'hardware_id':'zigbee:0011223344556677','model':'ZS-304Z'}]
     for mapping in device_mappings:
         try:
             physical=hardware_id(mapping.get('hardware_id'))
-            devices.setdefault(physical,str(mapping.get('model',''))+' · …'+physical[-4:])
+            devices.setdefault(physical,device_name(mapping)+' · …'+physical[-4:])
         except ValueError:
             continue
     from collections import Counter
@@ -65,7 +84,7 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
     device_selector.pack(anchor='w')
     from home_assistant_view import plants
     try:
-        plant_names={} if demo else dict(plants())
+        plant_names={1:'Crassula démo',2:'Monstera démo',3:'Cactus balcon démo',4:'Pothos démo'} if demo else dict(plants())
     except Exception:
         plant_names={}
     all_plants=object()
@@ -98,6 +117,25 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
         selected_device.set(device_labels[device_ids.index(previous)] if previous in device_ids else device_labels[0])
         if reload_view:reload()
     plant_selector.bind('<<ComboboxSelected>>',change_plant)
+    period_keys=('all','day','24h','7d')
+    period_labels=[t('ha_period_'+key) for key in period_keys]
+    timebar=tk.Frame(toolbar);timebar.pack(fill='x',pady=5)
+    tk.Label(timebar,text=t('period')).pack(side='left')
+    period_selector=ttk.Combobox(timebar,state='readonly',values=period_labels,width=14)
+    period_selector.current(period_keys.index(view_state.get('period')) if view_state.get('period') in period_keys else 0)
+    period_selector.pack(side='left',padx=6)
+    tk.Label(timebar,text=t('day')).pack(side='left')
+    day_selector=ttk.Combobox(timebar,width=13)
+    day_selector.set(view_state.get('day',datetime.now(ZoneInfo('Europe/Paris')).strftime('%d/%m/%Y')))
+    day_selector.pack(side='left',padx=6)
+    def time_changed(event=None):
+        view_state.update(period=period_keys[period_selector.current()],day=day_selector.get())
+        reload()
+    period_selector.bind('<<ComboboxSelected>>',time_changed)
+    def day_changed(event=None):
+        period_selector.current(1);time_changed()
+    day_selector.bind('<<ComboboxSelected>>',day_changed);day_selector.bind('<Return>',day_changed)
+    tk.Label(toolbar,text=t('ha_period_help'),justify='left',wraplength=700).pack(anchor='w')
     raw_states=tk.BooleanVar(value=False)
     tk.Checkbutton(toolbar,text=t('ha_chart_raw_states'),variable=raw_states,command=lambda:draw()).pack(anchor='w',pady=4)
     full_scale=tk.BooleanVar(value=False)
@@ -139,7 +177,7 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
         selected=metrics[metric_labels.index(selected_metric.get())]
         notes=relevant_notes(conversion_notes,current['rows'],selected)
         conversion_note.configure(text=t('ha_chart_conversion_note').format(date=local(notes[0]['date'])) if notes else '')
-        draw_chart(canvas,current['rows'],selected,palette,t,full_scale=full_scale.get(),raw_states=raw_states.get(),conversion_notes=notes)
+        draw_chart(canvas,current['rows'],selected,palette,t,full_scale=full_scale.get(),raw_states=raw_states.get(),conversion_notes=notes,device_labels=devices)
     def render(rows,limited=False):
         current['read_error']=None
         current['rows']=rows
@@ -187,7 +225,7 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
         for row in mappings:
             try:
                 physical=hardware_id(row.get('hardware_id'))
-                devices.setdefault(physical,str(row.get('model',''))+' · …'+physical[-4:])
+                devices.setdefault(physical,device_name(row)+' · …'+physical[-4:])
             except ValueError:continue
         counts=Counter(devices.values())
         for physical,label in tuple(devices.items()):
@@ -204,19 +242,27 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
         try:
             selected_id=device_ids[device_labels.index(selected_device.get())]
             selected_mappings=[row for row in plant_mappings() if selected_id is None or hardware_id(row.get('hardware_id'))==selected_id]
+            try:begin,end=period_bounds(period_keys[period_selector.current()],day_selector.get())
+            except ValueError:
+                show_read_error(t('ha_period_invalid'));return
             if demo:
                 from home_assistant_demo import history
-                rows=[row for row in history() if row['metric']==metrics[metric_labels.index(selected_metric.get())]
+                rows=[row for row in (history() if plant_id in (None, 4) else []) if row['metric']==metrics[metric_labels.index(selected_metric.get())]
                       and (selected_id is None or row['hardware_id']==selected_id)]
+                rows=[row for row in rows if (begin is None or datetime.fromisoformat(row['ha_updated_at'])>=datetime.fromisoformat(begin)) and (end is None or datetime.fromisoformat(row['ha_updated_at'])<datetime.fromisoformat(end))]
             else:
                 rows=read_rows(archive,selected_mappings,plant_id=plant_id,
-                               metric=metrics[metric_labels.index(selected_metric.get())],limit=2001)
+                               metric=metrics[metric_labels.index(selected_metric.get())],limit=2001,start=begin,end=end)
+            days=sorted({datetime.fromisoformat(row['ha_updated_at']).astimezone(ZoneInfo('Europe/Paris')).strftime('%d/%m/%Y') for row in rows},key=lambda value:datetime.strptime(value,'%d/%m/%Y'),reverse=True)
+            if days:day_selector.configure(values=days)
             render(rows[:2000],limited=len(rows)>2000)
         except Exception:
             show_read_error(t('ha_view_failed'))
     def set_busy(value):
         current['busy']=value
         for selector in (metric,device_selector):selector.configure(state='disabled' if value else 'normal')
+        period_selector.configure(state='disabled' if value else 'readonly')
+        day_selector.configure(state='disabled' if value else 'normal')
         plant_selector.configure(state='disabled' if value or plant_id is not None else 'readonly')
         collect_button.configure(state='disabled' if value or demo or not mappings else 'normal')
     def collect():
@@ -267,7 +313,7 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
     collect_button=tk.Button(footer,text=t('ha_view_collect'),command=collect,state='disabled' if demo or not mappings else 'normal')
     collect_button.grid(row=0,column=0,sticky='ew')
     tk.Button(footer,text=t('ha_test_title'),command=lambda:manage_tests(window,palette)).grid(row=1,column=0,sticky='ew',pady=4)
-    tk.Button(footer,text=t('ha_close'),command=window.destroy).grid(row=2,column=0,sticky='e')
+    tk.Button(footer,text=t('ha_close'),command=on_close or window.destroy).grid(row=2,column=0,sticky='e')
     tk.Button(toolbar,text=t('ha_view_refresh'),command=lambda:reload(refresh_config=True)).pack(anchor='w',pady=6)
     canvas.bind('<Configure>',draw)
     window.bind('<<GruterraDataChanged>>',reload)
@@ -280,6 +326,9 @@ def open_window(parent,palette,*,plant_id=None,config=None,archive_path=None):
     from tkinter import ttk as themed
     style=themed.Style(window)
     style.configure(table.cget('style')+'.Heading',foreground='#223228',background='#F2F6F1')
+    def apply_palette(new):
+        palette.update(new);draw()
+    window._gruterra_apply_palette=apply_palette
     reload()
     if parent.winfo_toplevel().winfo_viewable():
         window.transient(parent.winfo_toplevel())

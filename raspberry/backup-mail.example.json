@@ -1,0 +1,6 @@
+{
+  "host": "smtp.example.invalid",
+  "user": "backup@example.invalid",
+  "sender": "backup@example.invalid",
+  "recipient": "owner@example.invalid"
+}

@@ -34,13 +34,13 @@ download "_app/light_schedule.py" "$COLLECTOR_DIR/light_schedule.py"
 download "_app/weather_protocol.py" "$COLLECTOR_DIR/weather_protocol.py"
 chmod 600 "$COLLECTOR_DIR/weather_protocol.py"
 
-for file in weather_backup.py weather_collect.py weather_outbox.py sync_export.py backup_daily.py backup_manifest.py check_backup_restore.py request_collect.py health_status.py; do
+for file in garden_photos.py garden_store.py weather_backup.py weather_collect.py weather_outbox.py sync_export.py backup_daily.py backup_manifest.py check_backup_restore.py request_collect.py health_status.py; do
   echo "Mise à jour $file"
   download "raspberry/$file" "$COLLECTOR_DIR/$file"
   chmod 700 "$COLLECTOR_DIR/$file"
 done
 
-for file in passive_ble.py collector.py status.py web_status.py; do
+for file in history_protocol.py history_store.py web_theme.py web_login.py garden_web.py passive_ble.py collector.py status.py web_status.py; do
   echo "Mise à jour $file"
   download "raspberry/collector/$file" "$COLLECTOR_DIR/$file"
   chmod 700 "$COLLECTOR_DIR/$file"

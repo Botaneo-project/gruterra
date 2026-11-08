@@ -5,15 +5,15 @@
     "host": "smtp.example.com",
     "port": 587,
     "starttls": true,
-    "user": "botaneo@example.com",
+    "user": "gruterra@example.com",
     "secret_env": "BOTANEO_SMTP_SECRET"
   },
   "message": {
-    "sender": "botaneo@example.com",
+    "sender": "gruterra@example.com",
     "recipients": [
       "vous@example.com"
     ],
-    "subject_prefix": "[Botaneo]"
+    "subject_prefix": "[Gruterra]"
   },
   "rules": {
     "min_delay_hours_same_alert": 24,

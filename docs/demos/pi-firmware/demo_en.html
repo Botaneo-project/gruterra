@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:17px system-ui;max-width:600px;margin:auto;padding:18px;overflow-wrap:anywhere}section{border:1px solid #aaa;border-radius:12px;padding:16px;margin:14px 0}summary{cursor:pointer;padding:12px}a{color:#35764a}@media(prefers-color-scheme:dark){body{background:#18231d;color:#edf4ed}a{color:#a6d6ad}}</style><h1>DEMO · Sensor information</h1><p>Fictional data · no hardware connection.</p><main id="cards"></main><script>function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}function date(v){return v?new Date(v).toLocaleString('en-GB'):'—'}function renderSensorInformation(card,info){
+ card.append(element('p',"Battery: "+(Number.isInteger(info.battery)?info.battery+' %':"Unavailable")+' · '+"Read on: "+date(info.battery_at)),element('p',"Firmware: "+(info.firmware||"Unavailable")+' · '+"Read on: "+date(info.firmware_at)));
+ const details=element('details','');details.append(element('summary',"Check for updates"));
+ details.append(element('p',"Availability not verified: no compatible official catalogue is connected. A higher version on another sensor does not guarantee compatibility."),element('p',"In Flower Care: plant → menu ⋯ → hardware settings → hardware update. After updating, use Read now to read the version again."));
+ const link=element('a',"Documented procedure");link.href='https://www.home-assistant.io/integrations/xiaomi_ble/#plant-sensor-flower-care-miflora-hhccjcy01';link.target='_blank';link.rel='noopener noreferrer';details.append(link);
+ details.append(element('h3',"Versions observed on this sensor"));
+ const versions=info.versions||[];
+ if(!versions.length)details.append(element('p',"Version history unavailable."));
+ for(const entry of [...versions].reverse())details.append(element('p',entry.version+' · '+date(entry.observed_at)));
+ details.append(element('p',"First observation dates, not exact installation dates.",'muted'));
+ details.append(element('h3',"References checked on 29/10/2026"));
+ details.append(element('p',"3.3.5: version known to WatchFlower. 3.3.6: observed on some sensors. These references do not establish that an update is offered for this device."));
+ details.append(element('p',"Detailed manufacturer release notes for 3.3.5 / 3.3.6: not found. These sources confirm no specific light, fertility or battery fix."));
+ for(const [title,url] of [["WatchFlower community reference",'https://github.com/emericg/WatchFlower/blob/master/src/device_firmwares.h'],["Limits of standalone firmware updates",'https://github.com/emericg/WatchFlower/issues/58#issuecomment-1020423746']]){const paragraph=element('p',''),a=element('a',title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';paragraph.append(a);details.append(paragraph)}
+card.append(details);
+}
+
+for(const info of [{versions:[{version:'3.2.1',observed_at:'2026-10-28T05:00:00Z'},{version:'3.3.5',observed_at:'2026-10-29T09:00:00Z'}],battery:98,firmware:'3.3.5',battery_at:'2026-10-29T05:00:00Z',firmware_at:'2026-10-29T05:00:00Z'},{battery:0,firmware:'3.3.6'},{}]){const c=element('section','');renderSensorInformation(c,info);document.getElementById('cards').append(c)}</script></html>

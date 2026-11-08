@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import definition from './gruterra-zs304z-v26.122-backport.mjs';
+import {prepareDefinition} from 'zigbee-herdsman-converters';
+const ready=prepareDefinition(definition);
+const dp=(id,key)=>ready.meta.tuyaDatapoints.find(r=>r[0]===id && (!key||r[1]===key))[2];
+assert.deepEqual(definition.zigbeeModel,['ZS-304Z']);
+assert.equal(ready.model,'ZS-304Z');
+assert.equal(dp(3).from(14),14); assert.equal(dp(3).from(9),9);
+assert.equal(dp(102).from(1205),12050);
+assert.equal(dp(104).from(251),-5); assert.equal(dp(104).to(-5),251);
+assert.equal(dp(105).from(253),-3);
+assert.equal(dp(107).from(246),-1);assert.equal(dp(107).to(-1),246);
+assert.equal(dp(106).from(12),120);
+assert.equal(dp(110,'soil_moisture_warning').from(1),1);
+assert.equal(dp(110,'soil_moisture_warning_threshold').to(20),20);
+assert.ok(ready.fromZigbee.length>0);assert.ok(ready.toZigbee.length>0);
+assert.ok(ready.exposes.some(e=>e.property==='soil_moisture'));
+console.log('PASS: definition prepares on 26.115.1; DP3 preserved, lux x10, signed offsets, alert direction and exposes verified. No network/device writes.');

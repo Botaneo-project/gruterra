@@ -2,16 +2,25 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 import database
 from ui_palette import readable_text
-from light_schedule import date_eclairage
+from light_schedule import date_eclairage, instant_eclairage
 from zoneinfo import ZoneInfo
 from i18n import traduire_courant as t
 from light_schedule import load, save, analyse, validate, analyse_profile
 
 from botaneo_config import CONFIG_DIR
 CONFIG = CONFIG_DIR/'light-schedules.json'
+
+
+def point_time_label(row):
+    label = row['at'].strftime('%d/%m/%Y %H:%M:%S')
+    source = row['source']
+    stamp = source if isinstance(source, datetime) else datetime.fromisoformat(source.replace('Z','+00:00'))
+    if stamp.tzinfo:
+        label += ' UTC' + stamp.astimezone(ZoneInfo('Europe/Paris')).strftime('%z')
+    return label
 
 
 def graph_layout(group, start, end, width, height):
@@ -22,17 +31,30 @@ def graph_layout(group, start, end, width, height):
     if stop <= begin:
         stop += timedelta(days=1)
     left, right, top, bottom = 65, max(100, width-20), 25, max(70, height-40)
-    maximum = max(1, group['maximum']*1.12)
-    span = (stop-begin).total_seconds()
+    begin_instant = instant_eclairage(begin)
+    # Include both passes if the configured closing time is in the repeated hour.
+    end_instant = instant_eclairage(stop.replace(tzinfo=ZoneInfo('Europe/Paris'), fold=1))
+    span = (end_instant-begin_instant).total_seconds()
     points = []
     for row in group['points']:
         at = date_eclairage(row['at'])
-        if at is not None and begin <= at < stop:
-            points.append({'at': at, 'lux': row['lux'], 'source': row['at'],
-                           'x': left+(at-begin).total_seconds()/span*(right-left),
-                           'y': bottom-row['lux']/maximum*(bottom-top)})
-    return {'points': sorted(points, key=lambda row: row['at']), 'begin': begin, 'end': stop,
-            'maximum': maximum, 'left': left, 'right': right, 'top': top, 'bottom': bottom}
+        if span > 0 and at is not None and begin <= at < stop:
+            instant = instant_eclairage(row['at'])
+            points.append({'at': at, 'instant': instant, 'lux': row['lux'], 'source': row['at'],
+                           'x': left+(instant-begin_instant).total_seconds()/span*(right-left)})
+    values = [point['lux'] for point in points]
+    minimum = 0
+    maximum = max(1, max(values, default=0)*1.12)
+    # A narrow, positive range benefits from an explicitly labelled zoom.
+    if len(values) > 1 and min(values) > 0 and max(values)-min(values) < max(values)*0.35:
+        margin = max(1, (max(values)-min(values))*0.15, max(values)*0.02)
+        minimum = max(0, min(values)-margin)
+        maximum = max(values)+margin
+    for point in points:
+        point['y'] = bottom-(point['lux']-minimum)/(maximum-minimum)*(bottom-top)
+    return {'points': sorted(points, key=lambda row: row['instant']), 'begin': begin, 'end': stop,
+            'begin_instant': begin_instant, 'end_instant': end_instant,
+            'minimum': minimum, 'maximum': maximum, 'left': left, 'right': right, 'top': top, 'bottom': bottom}
 
 
 def observation_summary(group, start, end, now=None):
@@ -41,24 +63,28 @@ def observation_summary(group, start, end, now=None):
     if not points:
         return None
     current = date_eclairage(now) if now is not None else datetime.now(ZoneInfo('Europe/Paris')).replace(tzinfo=None)
-    phase = 'before' if current < layout['begin'] else 'ongoing' if current < layout['end'] else 'ended'
-    gaps = [(right['at']-left['at']).total_seconds() for left, right in zip(points, points[1:])]
+    current_instant = instant_eclairage(now if now is not None else datetime.now(ZoneInfo('Europe/Paris')))
+    phase = 'before' if current_instant < layout['begin_instant'] else 'ongoing' if current_instant < layout['end_instant'] else 'ended'
+    gaps = [(right['instant']-left['instant']).total_seconds() for left, right in zip(points, points[1:])]
     return {'first': points[0]['at'], 'last': points[-1]['at'],
             'largest_gap_seconds': max(gaps) if gaps else None, 'phase': phase}
 
 
-def open_window(parent, plant_id, palette=None):
+def open_window(parent, plant_id, palette=None, *, host=None, on_close=None, navigation_state=None):
     from vue_historique import theme_actuel
-    colors = {**theme_actuel(), **(palette or {})}
-    win = tk.Toplevel(parent)
+    from ui_palette import graph_palette
+    colors = graph_palette(palette or getattr(parent._root(),'_gruterra_palette',None) or theme_actuel())
+    win = host if host is not None else tk.Toplevel(parent)
     win.title(t('lighting_title'))
     win.geometry('1020x800')
     win.minsize(620, 460)
     win.configure(bg=colors['BG'])
+    view_state=navigation_state if navigation_state is not None else {}
     win.bind("<<GruterraDataChanged>>", lambda event: refresh(), add="+")
     settings = load(CONFIG, plant_id) or {'start': '09:50', 'end': '15:50'}
     start, end = tk.StringVar(value=settings['start']), tk.StringVar(value=settings['end'])
     groups, plotted, selected_point = [], [], [None]
+    excluded_light_times = set()
     displayed_schedule = dict(settings)
     notice = tk.StringVar()
     style = ttk.Style(win)
@@ -81,7 +107,7 @@ def open_window(parent, plant_id, palette=None):
         return tk.Button(master, text=text, command=command, bg=background, fg=foreground, activebackground=colors['LIGHT_GREEN'], activeforeground=colors['TEXT'], relief='flat', padx=12, pady=7, **kwargs)
     footer = frame(win)
     footer.pack(side='bottom', fill='x', padx=16, pady=10)
-    button(footer, t('lighting_close'), win.destroy).pack(side='right')
+    button(footer, t('lighting_close'), on_close or win.destroy).pack(side='right')
     copy_button = button(footer, t('lighting_copy_day'), lambda:copy_day())
     copy_button.pack(side='left')
     button(footer, t('lighting_refresh'), lambda:refresh()).pack(side='left', padx=8)
@@ -202,7 +228,7 @@ def open_window(parent, plant_id, palette=None):
         index = day.current()
         return groups[index] if 0 <= index < len(groups) else None
     def point_label(row):
-        selected_label.set(t('lighting_ui_selected_point').format(time=row['at'].strftime('%d/%m/%Y %H:%M:%S'), value=f"{row['lux']:g}"))
+        selected_label.set(t('lighting_ui_selected_point').format(time=point_time_label(row), value=f"{row['lux']:g}"))
     def draw(event=None):
         nonlocal plotted
         graph.delete('all')
@@ -214,21 +240,27 @@ def open_window(parent, plant_id, palette=None):
         layout = graph_layout(group, group.get('start',displayed_schedule['start']), group.get('end',displayed_schedule['end']), graph.winfo_width(), graph.winfo_height())
         plotted = layout['points']
         left, right, top, bottom = (layout[key] for key in ('left', 'right', 'top', 'bottom'))
+        light_background = readable_text(colors['CARD']) == '#000000'
+        line_color = '#245E9C' if light_background else '#83C8FF'
+        grid_color = '#9CAEA0' if light_background else '#52695B'
         for index in range(5):
             y = bottom-index*(bottom-top)/4
-            graph.create_line(left, y, right, y, fill=colors['BORDER'])
-            graph.create_text(left-9, y, text=f"{layout['maximum']*index/4:.0f}", anchor='e', fill=colors['SECONDARY'])
-            at = layout['begin']+(layout['end']-layout['begin'])*index/4
+            graph.create_line(left, y, right, y, fill=grid_color, width=1, tags=('light_grid',))
+            value = layout['minimum'] + (layout['maximum']-layout['minimum'])*index/4
+            graph.create_text(left-9, y, text=f"{value:.1f}" if layout['maximum']-layout['minimum'] < 10 else f"{value:.0f}", anchor='e', fill=colors['SECONDARY'])
+            at = (layout['begin_instant']+(layout['end_instant']-layout['begin_instant'])*index/4).astimezone(ZoneInfo('Europe/Paris'))
             x = left+(right-left)*index/4
             graph.create_text(x, bottom+18, text=at.strftime('%H:%M'), fill=colors['SECONDARY'])
         graph.create_text(8, 8, text='lux', anchor='nw', fill=colors['SECONDARY'])
+        if layout['minimum'] > 0:
+            graph.create_text(right, 8, text=t('lighting_zoom_axis'), anchor='ne', fill=colors['SECONDARY'])
         previous = None
         for index, row in enumerate(plotted):
-            if previous and (row['at']-previous['at']).total_seconds() <= 5400:
-                graph.create_line(previous['x'], previous['y'], row['x'], row['y'], fill=colors['BLUE'], width=2)
-            graph.create_oval(row['x']-3, row['y']-3, row['x']+3, row['y']+3, fill=colors['BLUE'], outline=colors['BLUE'])
+            if previous and (row['at']-previous['at']).total_seconds() <= 5400 and not any(previous['at'] < at < row['at'] for at in excluded_light_times):
+                graph.create_line(previous['x'], previous['y'], row['x'], row['y'], fill=line_color, width=3, capstyle='round', tags=('light_curve',))
+            graph.create_oval(row['x']-4, row['y']-4, row['x']+4, row['y']+4, fill=line_color, outline=colors['CARD'], width=1, tags=('light_point',))
             if selected_point[0] == index:
-                graph.create_line(row['x'], top, row['x'], bottom, fill=colors['ORANGE'], dash=(3, 4))
+                graph.create_line(row['x'], top, row['x'], bottom, fill=colors['ORANGE'], width=2, dash=(3, 4))
                 graph.create_oval(row['x']-5, row['y']-5, row['x']+5, row['y']+5, fill=colors['ORANGE'], outline=colors['CARD'])
             previous = row
     def select_point(event=None):
@@ -244,6 +276,7 @@ def open_window(parent, plant_id, palette=None):
             readings.see(str(index))
     def show_day(event=None):
         group = current_group()
+        if group:view_state['day']=group['day']
         readings.delete(*readings.get_children())
         selected_point[0] = None
         previous_button.configure(state='normal' if day.current()+1 < len(groups) and day.current() >= 0 else 'disabled')
@@ -270,7 +303,7 @@ def open_window(parent, plant_id, palette=None):
             values[key].set(str(group[key]) if key == 'count' else f'{group[key]:g} lux')
         draw()
         for index, row in enumerate(plotted):
-            readings.insert('', 'end', iid=str(index), values=(row['at'].strftime('%d/%m/%Y %H:%M:%S'), f"{row['lux']:g}"))
+            readings.insert('', 'end', iid=str(index), values=(point_time_label(row), f"{row['lux']:g}"))
         if plotted:
             readings.selection_set(str(len(plotted)-1))
             readings.see(str(len(plotted)-1))
@@ -290,20 +323,30 @@ def open_window(parent, plant_id, palette=None):
         if not group:
             return
         rows = [t('lighting_title'), t('lighting_ui_copy_window').format(day=group['day'], start=group.get('start',displayed_schedule['start']), end=group.get('end',displayed_schedule['end'])), t('lighting_header').rstrip()]
-        rows += [row['at'].strftime('%d/%m/%Y %H:%M:%S')+'\t'+f"{row['lux']:g}" for row in plotted]
+        rows += [point_time_label(row)+'\t'+f"{row['lux']:g}" for row in plotted]
         win.clipboard_clear()
         win.clipboard_append('\n'.join(rows))
         notice.set(t('lighting_ui_copied').format(count=len(plotted)))
     def refresh(persist=False):
         nonlocal groups
-        selected_day = current_group()['day'] if current_group() else None
+        selected_day = current_group()['day'] if current_group() else view_state.get('day')
         try:
             validate(start.get(), end.get())
             if persist:
                 save(CONFIG, plant_id, start.get(), end.get())
             conn = database.get_connection()
             try:
-                raw = conn.execute('SELECT m.date_heure,m.luminosite FROM mesures m JOIN capteurs c ON c.id=m.capteur_id WHERE c.plante_id=? AND m.date_heure>=? ORDER BY m.date_heure', (plant_id, (datetime.now(ZoneInfo('Europe/Paris'))-timedelta(days=30)).date().isoformat())).fetchall()
+                from services.light_quality import configured_sensors, mask_light
+                sensor_ids=configured_sensors(conn,plant_id)
+                source=conn.execute('SELECT m.id,m.date_heure,m.temperature,m.humidite,m.luminosite,m.conductivite,m.donnees_brutes,m.capteur_id FROM mesures m JOIN capteurs c ON c.id=m.capteur_id WHERE c.plante_id=? AND m.date_heure>=? ORDER BY m.date_heure', (plant_id, (datetime.now(ZoneInfo('Europe/Paris'))-timedelta(days=30)).date().isoformat())).fetchall()
+                masked,excluded=mask_light(source,sensor_ids)
+                excluded_light_times.clear()
+                excluded_set=set(excluded)
+                for r in source:
+                    if r[0] in excluded_set:
+                        try:excluded_light_times.add(date_eclairage(r[1]))
+                        except (ValueError,TypeError,AttributeError):pass
+                raw=[(r[1],r[4]) for r in masked]
             finally:
                 conn.close()
             stored=load(CONFIG, plant_id)
@@ -319,15 +362,20 @@ def open_window(parent, plant_id, palette=None):
                 days.insert('', 'end', iid=str(index), values=(datetime.fromisoformat(group['day']).strftime('%d/%m/%Y'), group['count'], f"{group['mean']:.1f}", f"{group['minimum']:g}", f"{group['maximum']:g}"))
             count_label.set(t('lighting_ui_days_count').format(count=len(groups)))
             if groups:
-                index = next((i for i, group in enumerate(groups) if group['day'] == selected_day), 0)
-                day.current(index)
-                days.selection_set(str(index))
+                index = next((i for i, group in enumerate(groups) if group['day'] == selected_day), None)
+                if index is None and selected_day and host is not None:
+                    day.set(datetime.fromisoformat(selected_day).strftime('%d/%m/%Y'))
+                else:
+                    index=0 if index is None else index
+                    day.current(index)
+                    days.selection_set(str(index))
             else:
                 day.set('')
             summary = t('lighting_ui_summary').format(count=len(groups), start=displayed_schedule['start'], end=displayed_schedule['end'])
             saved = load(CONFIG, plant_id) or {'start': '09:50', 'end': '15:50'}
             if saved is None or validate(saved['start'],saved['end']) != validate(displayed_schedule['start'],displayed_schedule['end']):
                 summary += ' '+t('lighting_ui_not_saved')
+            if excluded:summary+=' '+t('light_zero_window_excluded').format(count=len(excluded))
             notice.set((t('lighting_saved') if persist else '')+summary)
             show_day()
         except ValueError:
@@ -353,6 +401,17 @@ def open_window(parent, plant_id, palette=None):
     graph.bind('<Configure>', draw)
     graph.bind('<Button-1>', click_graph)
     refresh()
+    def has_unsaved():
+        current = load(CONFIG, plant_id) or {'start': '09:50', 'end': '15:50'}
+        return (start.get(), end.get()) != (current['start'], current['end'])
+    def can_leave():
+        if not has_unsaved(): return True
+        return messagebox.askyesno(t('nav_unsaved_title'), t('nav_discard_lighting'), parent=win)
+    win.can_leave = can_leave
+    win.has_unsaved = has_unsaved
     start.trace_add('write', lambda *args:notice.set(t('lighting_ui_unsaved')))
     end.trace_add('write', lambda *args:notice.set(t('lighting_ui_unsaved')))
+    def apply_palette(new):
+        colors.update(graph_palette(new));draw()
+    win._gruterra_apply_palette=apply_palette
     return win

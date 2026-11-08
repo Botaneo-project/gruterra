@@ -18,7 +18,7 @@ echo Ouverture de Gruterra en mode demo... une fenetre peut mettre quelques seco
 if errorlevel 1 (
     echo.
     echo ERREUR - Gruterra demo ne s'est pas lance correctement.
-    echo Copiez toute cette fenetre si vous demandez de l'aide.
+    echo Utilisez Diagnostic_Gruterra.bat pour preparer un diagnostic a relire avant partage.
     echo.
     pause
     exit /b 1
@@ -48,7 +48,7 @@ exit /b 1
 :fail_environment
 echo.
 echo Impossible de preparer Gruterra sur ce PC.
-echo Copiez toute cette fenetre si vous demandez de l'aide.
+echo Utilisez Diagnostic_Gruterra.bat pour preparer un diagnostic a relire avant partage.
 echo.
 pause
 exit /b 1

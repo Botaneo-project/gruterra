@@ -20,6 +20,16 @@ LOCAL_CONFIG = CONFIG_DIR / "botaneo.local.json"
 EXAMPLE_CONFIG = ROOT / "botaneo.local.example.json"
 
 
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+try:
+    from support_diagnostic import initialize
+    initialize(ROOT, demo=False)
+except Exception:
+    # Optional diagnostics must never prevent recovery of an interrupted update.
+    pass
+
+
 # Recovery runs before imports from a possibly interrupted program installation.
 try:
     marker = ROOT / "_security_backups" / "update-pending.json"

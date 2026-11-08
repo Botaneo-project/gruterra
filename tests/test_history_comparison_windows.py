@@ -5,6 +5,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 import unittest
+import sqlite3
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'_app'))
@@ -30,7 +31,9 @@ class ComparisonWindowTests(unittest.TestCase):
     def fixture(self, stack, language='fr', dark=False):
         stack.enter_context(utiliser_langue(language))
         stack.enter_context(patch.object(history,'theme_actuel',return_value=history_palette(dark)))
-        stack.enter_context(patch.object(database,'get_connection',side_effect=AssertionError('real database forbidden')))
+        # In-memory policy DB: no real DB access and default policy remains readable.
+        stack.enter_context(patch.object(database,'get_connection',side_effect=lambda:sqlite3.connect(':memory:')))
+        stack.enter_context(patch.object(database,'get_capteurs',return_value=[]))
         stack.enter_context(patch.object(database,'get_plante',return_value=(1,'Fictional plant')))
         rows=[(1,'2026-10-15T09:00:00',23,20,100,50,'',1),
               (2,'2026-10-15T10:00:00',24,25,200,50,'',1),
@@ -50,13 +53,13 @@ class ComparisonWindowTests(unittest.TestCase):
 
     def open_dialog(self, parent, key):
         before=set(parent.winfo_children())
-        button=next(w for w in descendants(parent) if isinstance(w,ttk.Button) and w.cget('text')==t(key))
+        button=next(w for w in descendants(parent) if isinstance(w,(tk.Button,ttk.Button)) and w.cget('text')==t(key))
         button.invoke();parent.update()
         self.assertFalse(self.errors,self.errors)
         return next(w for w in parent.winfo_children() if isinstance(w,tk.Toplevel) and w not in before)
 
     def button(self, window, key):
-        return next(w for w in descendants(window) if isinstance(w,ttk.Button) and w.cget('text')==t(key))
+        return next(w for w in descendants(window) if isinstance(w,(tk.Button,ttk.Button)) and w.cget('text')==t(key))
 
     def table(self, window, column):
         return next(w for w in descendants(window) if isinstance(w,ttk.Treeview) and column in w.cget('columns'))

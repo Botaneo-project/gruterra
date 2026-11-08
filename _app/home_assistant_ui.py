@@ -71,6 +71,8 @@ def save_config(base_url, token, entities, path=PATH, *, sync_on_request=None, p
 def open_window(parent, palette):
     import tkinter as tk
     from tkinter import ttk
+    from copy import deepcopy
+    from ui_draft_guard import close_with_draft
     from i18n import traduire_courant as t
     from ui_scroll_form import create
     from meteo_nappes import harmoniser
@@ -95,7 +97,7 @@ def open_window(parent, palette):
     footer.columnconfigure(0, weight=1)
     status = tk.StringVar(value=t('ha_demo_settings') if is_demo else ((t('ha_secret_unavailable') if config.get('_secret_unavailable') else '') if valid else t('ha_config_unreadable')))
     tk.Label(footer, textvariable=status, anchor='w', justify='left', wraplength=560).grid(row=0, column=0, columnspan=2, sticky='ew')
-    tk.Button(footer, text=t('ha_close'), command=window.destroy).grid(row=1, column=1, sticky='e', padx=4)
+    tk.Button(footer, text=t('ha_close'), command=lambda:request_close()).grid(row=2, column=1, sticky='e', padx=4)
     top = tk.Frame(body)
     top.pack(fill='x', padx=16, pady=10)
     tk.Label(top, text=t('ha_settings_note'), justify='left', wraplength=780).grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, 10))
@@ -146,13 +148,13 @@ def open_window(parent, palette):
             plant_name = t('ha_view_unassigned') if pid is None else plant_names.get(pid,t('ha_association_missing').format(id=pid))
             values = [plant_name if key == 'plant' else t('ha_authorization_' + check) if key == 'authorization' else t('ha_metric_' + row.get(key, '')) if key == 'metric' else row.get(key, '') for key in columns]
             table.insert('', 'end', iid=str(index), values=values)
-    def edit(new=False):
+    def edit(new=False, proposed=None):
         selected = table.selection()
         if not new and not selected:
             status.set(t('ha_choose_row'))
             return
         index = None if new else int(selected[0])
-        original = {} if new else rows[index]
+        original = (proposed or {}) if new else rows[index]
         dialog = tk.Toplevel(window)
         dialog.title(t('ha_add') if new else t('ha_edit'))
         dialog.transient(window)
@@ -214,19 +216,40 @@ def open_window(parent, palette):
                 return
             rows[:] = proposed
             refresh()
+            update_dirty()
             status.set(t('ha_unsaved'))
             dialog.destroy()
+            return True
+        child_initial=deepcopy(({key:var.get() for key,var in fields.items()},metric.current(),confirmed.get(),plant.current()))
+        def child_dirty():
+            return child_initial!=({key:var.get() for key,var in fields.items()},metric.current(),confirmed.get(),plant.current())
+        child_close=lambda:close_with_draft(dialog,child_dirty,accept,palette,save_text=t('ha_accept'))
+        dialog.protocol('WM_DELETE_WINDOW',child_close)
+        dialog.bind('<Escape>',lambda event:child_close())
+        dialog.request_close=child_close
         tk.Button(actions, text=t('ha_accept'), command=accept).pack(side='right', padx=12, pady=12)
         harmoniser(dialog, palette)
         dialog.grab_set()
+    removed=[]
     def remove():
-        selected = table.selection()
+        selected=table.selection()
         if selected:
-            del rows[int(selected[0])]
-            refresh()
-            status.set(t('ha_unsaved'))
+            index=int(selected[0]);removed.append((index,deepcopy(rows[index])))
+            del rows[index]
+            refresh();update_dirty()
+            status.set(t('ha_draft_removed'))
+    def undo_remove():
+        if not removed:return
+        index,row=removed[-1]
+        if any(r.get('entity_id')==row.get('entity_id') for r in rows):
+            status.set(t('ha_draft_undo_conflict'));return
+        removed.pop();rows.insert(min(index,len(rows)),row)
+        refresh();update_dirty()
+        status.set(t('ha_draft_restored'))
     for label, command in (('ha_add', lambda: edit(True)), ('ha_edit', edit), ('ha_remove', remove)):
         tk.Button(toolbar, text=t(label), command=command,state='disabled' if is_demo else 'normal').pack(anchor='w', pady=3)
+    undo_button=tk.Button(toolbar,text=t('ha_draft_undo'),command=undo_remove,state='disabled')
+    undo_button.pack(anchor='w',pady=3)
     def show_preview():
         import threading
         from queue import Queue
@@ -294,7 +317,47 @@ def open_window(parent, palette):
     from home_assistant_test_ui import open_window as open_tests
     tk.Button(toolbar, text=t('ha_test_title'), command=lambda:open_tests(window, palette)).pack(anchor='w', pady=3)
     sync_requested = tk.BooleanVar(value=config.get('sync_on_request') is True)
-    tk.Checkbutton(toolbar, text=t('ha_sync_enable'), variable=sync_requested,state='disabled' if is_demo else 'normal', wraplength=600, justify='left').pack(anchor='w', pady=6)
+    tk.Checkbutton(body, text=t('ha_sync_enable'), variable=sync_requested,state='disabled' if is_demo else 'normal', wraplength=500, justify='left').pack(fill='x', before=frame, padx=16, pady=4)
+    def discover():
+        import threading, queue
+        from sensor_discovery import discover_ha
+        snapshot={'base_url':variables['base_url'].get(),'access_token':variables['access_token'].get()}
+        mailbox=queue.Queue();discover_button.configure(state='disabled');status.set(t('setup_scanning'))
+        def worker():mailbox.put(discover_ha(snapshot))
+        def poll():
+            if not window.winfo_exists():return
+            try:result=mailbox.get_nowait()
+            except queue.Empty:window.after(100,poll);return
+            discover_button.configure(state='normal')
+            if not result['ok']:
+                status.set(t('setup_scan_failed')+(f" HTTP {result['status']}" if result.get('status') else ''));return
+            found=result['rows'];dialog=tk.Toplevel(window);dialog.title(t('setup_ha_scan'));dialog.geometry('650x380')
+            box=tk.Listbox(dialog,selectmode='browse',exportselection=False)
+            box.pack(fill='both',expand=True,padx=12,pady=8)
+            existing={row.get('entity_id') for row in rows}
+            for item in found:box.insert('end',item['entity_id']+' · '+t('ha_metric_'+item['metric'])+(' · '+t('setup_already') if item['entity_id'] in existing else ''))
+            def accept():
+                selected=box.curselection()
+                if not selected:return
+                item=found[selected[0]]
+                if item['entity_id'] in existing:return
+                dialog.destroy();edit(new=True,proposed=item)
+            tk.Label(dialog,text=t('setup_ha_confirm'),wraplength=610,justify='left').pack(fill='x',padx=12)
+            tk.Button(dialog,text=t('setup_use'),command=accept).pack(pady=8)
+            harmoniser(dialog,palette)
+            status.set(t('setup_scan_done').format(count=len(found)))
+        threading.Thread(target=worker,daemon=True).start();window.after(100,poll)
+    discover_button=tk.Button(toolbar,text=t('setup_ha_scan'),command=discover)
+    discover_button.pack(anchor='w',pady=4)
+    if is_demo:
+        def demo_draft():
+            from ui_draft_guard import ask_unsaved
+            choice=ask_unsaved(window,palette)
+            names={'save':t('save'),'discard':t('draft_discard'),'stay':t('draft_stay')}
+            status.set(t('ha_draft_demo_result').format(choice=names.get(choice,t('draft_stay'))))
+        tk.Button(toolbar,text=t('ha_draft_demo'),command=demo_draft).pack(anchor='w',pady=3)
+    from ui_action_flow import reflow_actions
+    reflow_actions(toolbar)
     def save():
         if is_demo:
             status.set(t('ha_demo_settings'));return
@@ -327,10 +390,44 @@ def open_window(parent, palette):
         except RuntimeError:
             status.set(t('ha_error_file_write'))
             return
+        baseline[0]=capture()
+        removed.clear();update_dirty()
         status.set(t('ha_saved'))
         from ui_data_events import notifier_associations_modifiees
-        notifier_associations_modifiees(window._root())
-    tk.Button(footer, text=t('ha_save'), command=save, state='normal' if valid and not is_demo else 'disabled').grid(row=1, column=0, sticky='w', padx=4)
+        try:
+            notifier_associations_modifiees(window._root())
+        except Exception:
+            # Configuration is already durable: do not report a failed save.
+            pass
+        return True
+    tk.Button(footer, text=t('ha_save'), command=save, state='normal' if valid and not is_demo else 'disabled').grid(row=2, column=0, sticky='w', padx=4)
+    def capture():
+        return ({key:var.get() for key,var in variables.items()},deepcopy(rows),sync_requested.get())
+    baseline=[capture()]
+    dirty_var=tk.StringVar()
+    tk.Label(footer,textvariable=dirty_var,anchor='w',justify='left',wraplength=560).grid(row=1,column=0,columnspan=2,sticky='ew')
+    def is_dirty():return baseline[0]!=capture()
+    def update_dirty(*args):
+        dirty_var.set(t('ha_draft_dirty') if is_dirty() else t('ha_draft_clean'))
+        undo_button.configure(state='normal' if removed and not is_demo else 'disabled')
+    closing=[False]
+    def request_close():
+        if closing[0]:return False
+        closing[0]=True
+        try:
+            # Parent title-bar close must not silently destroy an open mapping editor.
+            for child in tuple(window.winfo_children()):
+                handler=getattr(child,'request_close',None)
+                if isinstance(child,tk.Toplevel) and callable(handler) and not handler():return False
+            return close_with_draft(window,is_dirty,save,palette)
+        finally:
+            closing[0]=False
+    for var in (*variables.values(),sync_requested):var.trace_add('write',update_dirty)
+    window.protocol('WM_DELETE_WINDOW',request_close)
+    window.bind('<Escape>',lambda event:request_close() if event.widget.winfo_toplevel() is window else None)
+    window.request_close=request_close
+    window.has_unsaved=is_dirty
+    update_dirty()
     footer.bind('<Configure>', lambda event: [child.configure(wraplength=max(160,event.width-16)) for child in footer.winfo_children() if isinstance(child,tk.Label)])
     refresh()
     harmoniser(window, palette)

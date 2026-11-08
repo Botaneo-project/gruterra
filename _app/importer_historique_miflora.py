@@ -9,6 +9,7 @@ from i18n import traduire_courant as _tr
 import argparse
 import json
 import sqlite3
+from sensor_assignment_boundary import ensure_schema, is_within_assignment, save_unassigned_history
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -79,6 +80,7 @@ def importer(export_path, db_path, appliquer=False, sauvegarder=True):
                 with sqlite3.connect(backup_path) as backup:
                     conn.backup(backup)
             conn.execute('BEGIN IMMEDIATE')
+            ensure_schema(conn)
         capteurs = conn.execute('SELECT id, plante_id, actif FROM capteurs WHERE UPPER(adresse_ble)=?', (export['address'].upper(),)).fetchall()
         # Pas d'inference d'affectation historique en presence de deplacements.
         if len(capteurs) != 1 or capteurs[0][1] is None:
@@ -86,7 +88,12 @@ def importer(export_path, db_path, appliquer=False, sauvegarder=True):
         capteur_id = capteurs[0][0]
         before = conn.execute('SELECT COUNT(*) FROM mesures').fetchone()[0]
         pending = []
+        excluded = 0
         for row in rows:
+            if not is_within_assignment(conn,capteur_id,row[0],history=True):
+                excluded += 1
+                if appliquer: save_unassigned_history(conn,capteur_id,row[5],row[0],{'values':row})
+                continue
             # Une meme trame a une date voisine est le meme releve. La marge
             # absorbe l'imprecision de l'horloge entre deux recuperations.
             duplicate = conn.execute('''SELECT 1 FROM mesures
@@ -104,7 +111,7 @@ def importer(export_path, db_path, appliquer=False, sauvegarder=True):
             if conn.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                 raise ValueError(_tr('importer_historique_miflora_text_103'))
             conn.commit()
-        return {'applique': appliquer, 'avant': before, 'ajoutees' if appliquer else 'a_importer': len(pending), 'deja_presentes': len(rows)-len(pending), 'premiere_date_locale': rows[0][0], 'derniere_date_locale': rows[-1][0], 'sauvegarde': str(backup_path) if backup_path else None}
+        return {'applique': appliquer, 'avant': before, 'ajoutees' if appliquer else 'a_importer': len(pending), 'deja_presentes': len(rows)-len(pending)-excluded, 'hors_affectation': excluded, 'premiere_date_locale': rows[0][0], 'derniere_date_locale': rows[-1][0], 'sauvegarde': str(backup_path) if backup_path else None}
     except Exception:
         conn.rollback()
         raise

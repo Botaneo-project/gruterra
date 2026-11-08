@@ -60,13 +60,14 @@ def calculer_exposition_lumineuse(mesures):
     """
 
     points = extraire_points_lumiere(mesures)
+    gaps = [d for row in (mesures or []) if len(row)>4 and row[4] is None and (d:=vers_local_naif(row[1])) is not None]
     durees = {nom: 0.0 for _, _, nom in PLAGES_LUMIERE}
     cumul_lux_heures = 0.0
     duree_totale = 0.0
 
     for (date, lux), (date_suivante, _lux_suivant) in zip(points, points[1:]):
         heures = (date_suivante - date).total_seconds() / 3600
-        if heures <= 0 or heures > 6:
+        if heures <= 0 or heures > 6 or any(date < gap < date_suivante for gap in gaps):
             continue
         duree_totale += heures
         cumul_lux_heures += lux * heures

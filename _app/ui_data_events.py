@@ -4,7 +4,7 @@
 def _descendants(parent,event_name,exclude=None):
     for child in tuple(parent.winfo_children()):
         if not child.winfo_exists():continue
-        if child.winfo_toplevel() is child and child is not exclude:
+        if (child.winfo_toplevel() is child or getattr(child, "_gruterra_data_view", False)) and child is not exclude:
             child.event_generate(event_name,when='tail')
         _descendants(child,event_name,exclude)
 

@@ -54,6 +54,7 @@ class Import:
 
     def entry(self, entry):
         at = entry.get('date_heure_utc') if self.synced else None
+        next_received = self.received + 1
         with connect(self.path) as db:
             db.execute('''INSERT INTO history_measurements (
                 measurement_id,device_id,sensor_id,epoch,sensor_seconds,raw,measured_at,time_quality,
@@ -63,8 +64,9 @@ class Import:
                  entry['raw_hex'], at, 'estimated_from_sensor_clock' if at else 'unverified',
                  datetime.now(timezone.utc).isoformat(), entry['temperature'], entry['humidite'],
                  entry['luminosite'], entry['conductivite']))
-            self.received += 1
-            db.execute('UPDATE history_runs SET received=? WHERE run_id=?', (self.received, self.run))
+            db.execute('UPDATE history_runs SET received=? WHERE run_id=?', (next_received, self.run))
+        # A failed commit must not be counted as a successfully stored reading.
+        self.received = next_received
 
     def finish(self, status, error=None):
         with connect(self.path) as db:

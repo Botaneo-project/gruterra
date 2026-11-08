@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{font:17px system-ui;margin:0;background:#f2f6f1;color:#223228}main{max-width:650px;margin:auto;padding:24px 18px}
+h1{margin-bottom:4px}p{line-height:1.5}.card{background:white;padding:20px;border-radius:18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.value{font-size:27px;font-weight:650}
+.muted{color:#58665a;font-size:14px}button{background:#326b47;color:white;border:0;border-radius:12px;padding:14px;font:inherit;width:100%}
+.warning{color:#93421c}h2{font-size:20px}
+*{box-sizing:border-box}body{background:#eff4ef}main{padding:24px 18px calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:34px;letter-spacing:-1.2px;color:#24583b}.card{border:1px solid #dde7dc;box-shadow:0 4px 16px #183e2210}
+.grid{gap:10px}.grid>div{background:#f3f7f2;padding:14px 10px;border-radius:12px;min-width:0}.value{font-size:clamp(20px,6vw,27px);overflow-wrap:anywhere}
+button{min-height:50px;font-weight:650;cursor:pointer;touch-action:manipulation}button:disabled{background:#dce5dc;color:#435447;cursor:wait}
+button:focus-visible{outline:3px solid #bd7c20;outline-offset:3px}#refresh{background:white;color:#326b47;border:1px solid #b7cdbb}
+#connection{font-size:14px;padding:10px 12px;background:#e0eddf;border-radius:12px}#connection.offline{background:#fff0d9;color:#794600}
+#collect-state{min-height:48px;font-size:15px}h2{overflow-wrap:anywhere}.badge{display:inline-block;padding:5px 9px;border-radius:8px;background:#e0eddf;color:#24583b;font-size:13px}.badge.warning{background:#fff0d9;color:#794600}
+details{margin-top:15px;font-size:14px}summary{padding:10px 0;cursor:pointer;color:#536459}.warning{line-height:1.5}
+@media(prefers-reduced-motion:no-preference){button{transition:background .2s}}
+.forecast-overview{padding:14px 0}.forecast-range{font-size:36px;font-weight:700;color:#24583b}.forecast-strip{display:flex;overflow-x:auto;gap:8px;padding:4px 0 12px;scroll-snap-type:x proximity}.forecast-hour{flex:0 0 88px;width:88px;background:#f3f7f2;color:#223228;border:1px solid #dce5dc;display:flex;flex-direction:column;gap:9px;font-size:14px;scroll-snap-align:start}.forecast-hour strong{font-size:22px}.forecast-hour[aria-pressed=true]{border:2px solid #326b47;background:#e0eddf}.forecast-rain{color:#2873a2}.forecast-detail{background:#f3f7f2;padding:14px;border-radius:12px;font-size:14px}.forecast-detail p{margin:8px 0}.forecast-day{font-size:12px;font-weight:400}.forecast-stale{background:#fff0d9;color:#794600;padding:12px;border-radius:10px}.forecast-fresh{color:#58665a;font-size:14px}</style><main><p>DEMO · données fictives / fictional data</p><section class="card" aria-labelledby="fresh-title"><h2 id="fresh-title">Lectures et transferts</h2><div id="freshness"></div></section><select id="scenario"><option>Normal</option><option>Vide / Empty</option><option>Indisponible / Unavailable</option></select></main><script>const byId=id=>document.getElementById(id);function element(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function date(value){return value?new Date(value).toLocaleString('fr-FR'):'Aucune'}
+function renderFreshness(data){
+const box=byId('freshness');box.replaceChildren();
+for(const sensor of data.sensors){const name=sensor.name||'Capteur';box.append(element('p',name+' · '+'Dernière lecture réussie : '+date(sensor.status.last_success)))}
+if(!data.sensors.length)box.append(element('p','Aucun capteur enregistré.'));
+const w=data.weather_freshness;
+box.append(element('p','Dernière récupération météo conservée : '+(w&&w.available?date(w.retrieved_at):'Indisponible')));
+box.append(element('p','La récupération météo ne change pas la date de mesure de la station.','muted'));
+box.append(element('p','En attente du PC · capteurs : '+data.pending+' · météo : '+(w&&w.available?w.pending:'Indisponible')));
+for(const [key,label] of [['sensors','Capteurs'],['weather','Météo']]){const receipt=(data.transfers||{})[key];box.append(element('p',label+' · '+'Dernier transfert confirmé : '+(receipt?date(receipt.at)+' · '+receipt.count+' relevé(s) confirmé(s)':'Date non enregistrée.')))}
+box.append(element('p','Dates de réception des confirmations par le Pi ; un lot confirmé ne garantit pas que toute la file est transférée.','muted'));
+box.append(element('p','Actualiser cette page ne lance ni lecture ni transfert vers le PC.','muted'));
+}
+const sample={"sensors": [{"name": "Plante de d\u00e9monstration", "status": {"last_success": "2026-10-25T08:00:00Z"}}], "pending": 4, "weather_freshness": {"available": true, "retrieved_at": "2026-10-25T09:00:00Z", "pending": 7}, "transfers": {"sensors": {"at": "2026-10-25T09:05:00Z", "count": 4}, "weather": null}};function show(){const d=JSON.parse(JSON.stringify(sample));if(byId("scenario").selectedIndex===1){d.sensors=[];d.pending=0;d.weather_freshness={available:true,pending:0,retrieved_at:null}}if(byId("scenario").selectedIndex===2)d.weather_freshness={available:false};renderFreshness(d)}byId("scenario").onchange=show;show();</script>

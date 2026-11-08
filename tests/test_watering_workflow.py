@@ -1,5 +1,5 @@
 """Exercise actual watering callbacks and SQLite on a disposable fictional database."""
-import ast,sqlite3,sys,tempfile,unittest
+import ast,sqlite3,sys,tempfile,unittest,os
 from pathlib import Path
 from datetime import datetime,timedelta
 from contextlib import ExitStack
@@ -34,7 +34,7 @@ class WateringWorkflowTests(unittest.TestCase):
         self.root=tk.Tk();self.root.geometry('460x300');self.addCleanup(self.root.destroy)
         tree=ast.parse((Path(__file__).resolve().parents[1]/'_app/interface.py').read_text(encoding='utf-8'))
         code=ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('ouvrir_arrosage_plante','code_etat_sante_depuis_libelle')],type_ignores=[])
-        self.env={**THEME_CLAIR,'root':self.root,'tk':tk,'ttk':ttk,'t':t,'database':database,'datetime':Clock,'timedelta':timedelta,'messagebox':Mock(),'status_var':tk.StringVar(self.root),'formater_date':str,'analyser_apres_arrosage':Mock(return_value=None),'lancer_collecte_prioritaire_apres_arrosage':Mock(),'actualiser_interface':lambda:notifier_donnees_modifiees(self.root)}
+        self.env={**THEME_CLAIR,'root':self.root,'tk':tk,'ttk':ttk,'t':t,'database':database,'datetime':Clock,'timedelta':timedelta,'os':os,'messagebox':Mock(),'status_var':tk.StringVar(self.root),'formater_date':str,'analyser_apres_arrosage':Mock(return_value=None),'lancer_collecte_prioritaire_apres_arrosage':Mock(),'actualiser_interface':lambda:notifier_donnees_modifiees(self.root)}
         self.env['messagebox'].askyesno.return_value=True
         exec(compile(code,'real_watering_callback','exec'),self.env)
         Clock.instant=datetime(2026,10,19,10)
@@ -64,11 +64,22 @@ class WateringWorkflowTests(unittest.TestCase):
             texts=' '.join(str(w.cget('text')) for w in descendants(view) if isinstance(w,tk.Label))
             self.assertIn('5',texts)
     def test_saved_watering_survives_priority_failure_without_duplicate_retry(self):
-        with utiliser_langue('fr'),patch.object(database,'enregistrer_collecte_prioritaire',side_effect=OSError('fictional failure')):
+        with utiliser_langue('fr'),patch('watering_schedule.prepare_session_requests',side_effect=OSError('fictional failure')):
             window,_,save=self.form('40');save.invoke();self.root.update()
             self.assertEqual(self.count(),4);self.assertFalse(window.winfo_exists())
             self.assertIn(t('watering_saved_collect_unavailable'),self.env['status_var'].get())
             self.env['lancer_collecte_prioritaire_apres_arrosage'].assert_not_called()
+    def test_followup_has_three_distinct_due_times(self):
+        with utiliser_langue('fr'):
+            window,_,save=self.form('40');save.invoke();self.root.update()
+            delays=[call.args[2] for call in self.env['lancer_collecte_prioritaire_apres_arrosage'].call_args_list]
+            self.assertEqual(delays,[1000,600000,1800000,3600000])
+            self.assertIn(t('watering_followup_planned'),self.env['status_var'].get())
+    def test_demo_never_launches_a_real_collection(self):
+        with utiliser_langue('fr'),patch.dict(os.environ,{'BOTANEO_DEMO':'1'}):
+            window,_,save=self.form('40');save.invoke();self.root.update()
+            self.env['lancer_collecte_prioritaire_apres_arrosage'].assert_not_called()
+            self.assertIn(t('watering_followup_demo'),self.env['status_var'].get())
     def test_invalid_values_do_not_reach_confirmation(self):
         for value in ('nan','inf','-5'):
             window,_,save=self.form(value);self.env['messagebox'].askyesno.reset_mock();save.invoke()

@@ -1,6 +1,6 @@
 # Tutoriels Discord et Reddit
 
-État relu le 10/10/2026 : release 0.1.6-dev ; main contient des corrections ultérieures non encore livrées. Ce document prépare les contenus, sans publication automatique.
+État actualisé le 26/10/2026 : dernière publication attestée dans le suivi 0.1.7-dev ; développement local 0.1.8-dev non publié. Vérifier les téléchargements avant toute annonce. Aucun contenu Discord/Reddit publié par cette relecture.
 
 Objectif : préparer des contenus simples pour aider les nouveaux utilisateurs à tester Gruterra sans devoir lire tout le dépôt.
 
@@ -228,7 +228,7 @@ Discord: <lien Discord à ajouter si prêt>
 
 ## Ordre conseillé
 
-1. Utiliser la dernière release ZIP publiée (0.1.6-dev au moment de cette relecture), sans confondre son contenu avec main.
+1. Utiliser la release ZIP réellement publiée et vérifiée au moment du tutoriel, sans confondre son contenu avec main.
 2. Vérifier que `GUIDE_INSTALLATION.md` est clair.
 3. Tester le mode démo depuis un dossier propre.
 4. Mettre à jour le message Discord d’accueil.
@@ -319,3 +319,7 @@ FR : dans la démo, Paramètres → Capteurs Home Assistant → Voir un exemple 
 EN: in demo mode, Settings → Home Assistant sensors → View fictional example. No Home Assistant instance or token is needed; zero and unavailable states are demonstrated.
 
 Changement local uniquement, aucune nouvelle archive publique publiée.
+
+## Support et nouvelles captures
+
+Utiliser uniquement des données fictives et des captures correspondant à la version annoncée. L’export de diagnostic existe dans le développement local : ne l’annoncer que pour une version publiée qui le contient effectivement. Demander version, mode et étapes de reproduction ; renvoyer vers [le guide de support](docs/SUPPORT_UTILISATEUR.md). Mettre à jour les tutoriels existants plutôt que créer des doublons.

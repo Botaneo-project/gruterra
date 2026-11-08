@@ -606,3 +606,134 @@ Contrôle des dépendances sans créer d’archive : sélection Git incomplète,
 
 ### 20/10/2026 — Résultats asynchrones et notification des vues
 Module ui_async_result : résultats transmis sur le fil Tk principal, rappel supprimé après résultat ou fermeture d’un aperçu. Une récupération déjà lancée garde un suivi sur la racine pour notifier les vues restantes même si la fenêtre d’origine est fermée. Notifications diffusées depuis toute sous-fenêtre à l’accueil et aux autres fenêtres, y compris imbriquées. La fenêtre d’origine conserve son récapitulatif (notamment une période restant à récupérer). Synthèse d’accueil actualisée après import sans multiplier les minuteurs. Tests de livraison unique, aperçu fermé, récupération après fermeture et exclusion de l’origine ; données fictives uniquement. Ajouter _app/ui_async_result.py à la prochaine sélection de distribution.
+
+## 21/10/2026 — Suivi contextualisé après arrosage
+
+- Implémenté : service local en lecture seule, sessions existantes, valeurs avant/après par capteur, contexte de seuil et qualité explicites, signaux de santé structurés et alertes critiques conservés.
+- Tests : 539 réussis sur copie isolée, démo démarrée silencieusement avec réseau interdit et session fictive fractionnée.
+- Aucune mesure, observation, session réelle ni configuration privée modifiée. Pas de collecte, d’envoi communautaire ou de publication.
+- Préparé : repères descriptifs des cycles, sans seuil optimal appris. À poursuivre : comparaison des cycles et marquage utilisateur des anciens tests non identifiés.
+- Candidate 0.1.7-dev fabriquée séparément avant ce changement : nouvelle construction nécessaire pour l’y inclure.
+
+Candidate 0.1.7-dev reconstruite ensuite avec le suivi après arrosage : 300 fichiers, 539 tests réussis, démo extraite vérifiée sans réseau. ZIP et installateur non signé conservés dans le dossier de travail Codex ; aucune publication.
+
+## 22/10/2026 — Espace Plantes intégré
+
+- Navigation précédente/suivante, recherche et filtres dans la fenêtre principale.
+- Synthèse, historique, lumière, arrosages et capteurs connectés consultables dans la même fiche.
+- Série/période/jour historiques conservés ; sources distinctes ; protection des saisies.
+- Filtres de surveillance et d’équipement corrigés ; météo globale exclue des alertes de carte.
+- Démo HA fictive seule sur le Pothos ; 549 tests réussis, parcours complet FR/EN et clair/sombre sans réseau.
+- Code installé après sauvegarde, aucune donnée réelle modifiée. Redémarrage nécessaire. Pas de publication ou de remplacement de la 0.1.7-dev diffusée.
+
+## 22/10/2026 — Identité de développement locale
+
+Le chantier Plantes installé est identifié 0.1.8-dev, non publié. L’interface et le contrôle de mise à jour lisent le même fichier VERSION. Le manifeste local ne propose aucune archive. Le manifeste officiel GitHub 0.1.7-dev reste inchangé. Les versions distantes antérieures ne sont plus proposées ; les versions futures restent détectables. Aucune mise à jour n’a été appliquée sur les données.
+
+## 22/10/2026 — Parcours Plantes finalisé localement
+
+Retour à la même plante/vue après accueil, recherche et filtres réinitialisés ensemble, refus de navigation sans perte de saisie, observations et apports bruts dans des tableaux copiables. Confirmation d’arrosage rattachée à la plante d’origine ; un affichage indisponible après sauvegarde ne demande pas de ressaisir l’apport. Adaptation de l’apparence et lumière en premier dans la synthèse.
+
+558 tests réussis ; démo complète FR/EN et clair/sombre sans réseau. Code installé après sauvegarde, données réelles préservées, version locale 0.1.8-dev inchangée. Aucun changement de la release GitHub. Test utilisateur complet prêt après redémarrage.
+
+## 22/10/2026 — Lisibilité et ajout guidé des capteurs
+
+Graphique détaillé remis dans la synthèse, lumière au départ, fraîcheur et alerte de la plante visibles, détails techniques dépliables. Arrosage explicite, dernier apport résumé, tableaux ajustés aux lignes présentes et observations dépliables ; fractions brutes préservées. En-têtes et fond des tableaux harmonisés, actions Home Assistant compactes en petite fenêtre.
+
+Ajout guidé : découverte Bluetooth sur le PC et découverte distincte des entités Home Assistant, aucune association automatique. Modèle et identité physique à vérifier ; protections existantes contre les doublons conservées. Démo simulée sans matériel ni réseau.
+
+567 tests réussis ; démonstration complète FR/EN et clair/sombre sans réseau ni erreur graphique. Contrôle des fichiers : 312 fichiers présents. Installation locale après sauvegarde du programme, données et configuration préservées, version 0.1.8-dev inchangée. Aucun envoi GitHub. Redémarrage requis ; les recherches matérielles réelles restent à essayer avec l’utilisateur.
+
+## 22/10/2026 — Actions de l’historique plus lisibles
+
+Copier la journée rapproché des filtres, visible aussi dans la synthèse ; journée cible et confirmation de copie sur place, disponibilité liée à un bilan journalier. Actions du bas compactes, ajustées aux libellés et réparties sur plusieurs lignes. Compléter l’observation distingué visuellement. Outils existants conservés, contenu de copie inchangé.
+
+568 tests réussis ; démo FR/EN et clair/sombre sans accès réseau ni erreur graphique. Installation locale après sauvegarde des seuls fichiers du programme. Données, réglages, version et release GitHub inchangés. Redémarrage requis.
+
+## 22/10/2026 — Harmonisation des thèmes et lecture des graphiques
+
+Thème réel transmis à l’historique et à la synthèse, recoloration des fenêtres ouvertes et des graphiques sans effacer les saisies ; contraste des actions principales recalculé. À propos redimensionnable avec défilement et actions compactes.
+
+Moyenne des observations sur la plage d’éclairage configurée, horaires et nombre d’instants affichés ; historique des plages et passage de minuit respectés. Doublons identiques comptés une fois, instants contradictoires exclus du seul calcul d’affichage, moins de trois instants signalés insuffisants. Aucune estimation des trous, données brutes inchangées.
+
+Capteurs connectés : filtre Tout/Journée/24 h/7 jours et date saisissable, filtrage avant limite des états, journées Europe/Paris respectant le changement d’heure. Unités explicites, légendes des capteurs et couleurs adaptées aux thèmes, aucune fusion Artéco/luminosité. Texte de guidage pour distinguer apport et observation d’arrosage.
+
+577 tests réussis ; démo FR/EN et clair/sombre sans réseau ni erreur graphique, À propos inclus. Contrôle de présence : 313 fichiers. Installation locale après sauvegarde du programme. Données, réglages privés, version 0.1.8-dev et release GitHub inchangés. Redémarrage requis.
+
+## 22/10/2026 — Textes À propos et règle permanente
+
+À propos FR/EN réécrit pour présenter d’abord les fonctions disponibles : suivi local, capteurs Home Assistant distincts, graphiques et éclairage, arrosages, météo et Raspberry selon configuration. Précisions sur les limites des mesures, le partage communautaire désactivé, la confidentialité des sauvegardes et la différence entre version locale et version publiée. Les informations de dépannage sont conservées en fin de texte ; les consignes de publication destinées au développeur sont retirées du texte affiché.
+
+Règle permanente ajoutée à CONTRIBUTING.md à la demande de l’utilisateur : à chaque ajout, modification, retrait ou activation d’une fonctionnalité, vérifier et actualiser À propos FR/EN dans le même changement. Ajouter cette vérification à la checklist, avec la cohérence de la démo et du guide.
+
+8 contrôles existants réussis et démo complète FR/EN clair/sombre validée sans réseau. Installation locale après sauvegarde du programme ; données des plantes et réglages privés intacts. Aucun changement de version ou de publication GitHub. Redémarrage requis.
+
+## 23/10/2026 — Parcours d’observation d’un apport
+
+Compléter une observation vise désormais la ligne sélectionnée dans Arrosages : date et volume rappelés, action inactive sans sélection, double-clic et Entrée disponibles. L’éditeur reçoit l’identifiant exact ; aucun repli silencieux si cet apport n’est plus disponible. Confirmation avant abandon d’une observation non enregistrée lors du changement d’apport ou de la fermeture. Aucun nouvel apport créé, fractions et mesures brutes préservées.
+
+À propos FR/EN, guide de démo et documentation actualisés selon la règle permanente. 579 tests réussis ; démo complète FR/EN et clair/sombre sans réseau ni erreur graphique. Installation locale après sauvegarde des fichiers du programme. Données, réglages, version et release GitHub inchangés ; redémarrage requis.
+
+## 23/10/2026 — Accueil compact et journal photo préparé
+
+Accueil : titres et marges resserrés ; suivi Raspberry et Home Assistant côte à côte sur grande fenêtre, empilés sur petite fenêtre. Fonctions du centre d’alertes vérifiées identiques au code précédent, aucune modification des valeurs ou seuils.
+
+Journal Photos par plante : import JPEG/PNG/WebP confirmé fichier par fichier, date technique seulement proposée, date inconnue conservée, légendes et dates modifiables, doublons de fichier évités par plante. Copie JPEG 2 048 px et miniature 320 px hors SQLite, métadonnées EXIF/GPS retirées des copies, originaux inchangés. Métadonnées seules dans une table additive de la base active créée au premier import confirmé ; la consultation et l’installation ne créent aucune table. Images incluses dans la sauvegarde complète privée avec taille indiquée, exclues de l’export de données. Pillow ajouté aux dépendances et installé sur le Python local.
+
+À propos FR/EN, guides de démo et docs/JOURNAL_PHOTO.md mis à jour. Démo entièrement fictive. 590 tests passent ; démo des six vues, accueil responsive et À propos validée en FR/EN clair/sombre sans réseau ni erreur. Contrôle de présence : 317 fichiers. Installation locale après sauvegarde du programme ; aucune photo personnelle ou mesure importée, aucune modification de la base réelle, des paramètres privés, de la version ou de GitHub. Redémarrage requis ; prochain exécutable à reconstruire avec Pillow.
+
+Historique Analyse plante jade : conversation retrouvée, mais l’accès fourni ne renvoie pas ses anciennes pièces jointes image. Aucune extraction ou datation des photos réelles effectuée. Récupérer les fichiers depuis la conversation ou leurs originaux, puis valider leurs dates dans le journal.
+
+## 23/10/2026 — Météo d’accueil allégée
+
+La synthèse météo reste visible. Les équipements privés et les favoris publics sont repliés au départ et accessibles à la demande. Dans chaque équipement privé, « Relevé » conserve l’horodatage disponible ; le bloc Dates disparaît. Les heures des extrema et les champs techniques complémentaires sont regroupés sous Détails de cet équipement, fermé au départ. Les valeurs zéro restent visibles, les champs techniques null ne créent pas de ligne. Aucun calcul météo, seuil, source de collecte ou donnée réelle modifié. À propos FR/EN relu : fonctions disponibles inchangées. Démo et ouverture/fermeture des détails vérifiées en FR/EN clair/sombre, grande/petite fenêtre, sans réseau ni erreur graphique. Redémarrage nécessaire, aucune publication.
+
+## 24/10/2026 — Sauvegarde avec application ouverte
+
+Correction : le verrou temporaire botaneo.instance.lock est exclu des archives. Il pouvait empêcher la sauvegarde complète sur Windows pendant l’utilisation. Les paramètres restent inclus. Test de non-régression avec verrou réellement détenu, base fictive et chemins externes/WAL réussis. À propos FR/EN relu : disponibilité et parcours inchangés. Aucun redémarrage ni fermeture forcée de l’application, aucune modification de ses mesures.
+
+## 25/10/2026 — Contrôle du changement d’heure
+
+598 tests passent. Les deux occurrences d’une heure locale répétée restent distinctes pour les dates avec fuseau dans la moyenne de plage d’éclairage. Tri, positions du graphique et écarts calculés en temps écoulé ; horaires configurés conservés en Europe/Paris. Tableau, copie et point sélectionné indiquent le décalage UTC pour les sources qui le connaissent. Les journées Home Assistant de 25 h et 23 h, ainsi que le rejeu de deux états distincts durant l’heure répétée, sont testés.
+
+Limites : les anciennes mesures sans fuseau ne permettent pas de retrouver le passage exact de l’heure répétée. Les conversions historiques PC/Raspberry vers des dates locales naïves restent un sujet de migration à traiter séparément, sans réécrire les données réelles. Base PC contrôlée en lecture seule : aucun relevé du 25/10/2026 au moment du contrôle ; aucune validation terrain de cette nuit ni accès matériel réalisé. Démo FR/EN clair/sombre et petite/grande fenêtre vérifiée ; À propos et aide éclairage actualisés. Installation locale après sauvegarde du programme, mesures et paramètres privés inchangés. L’installateur de test construit le 24/10 ne contient pas encore ce correctif ; reconstruction nécessaire avant diffusion.
+
+## 26/10/2026 — Recherche Bluetooth guidée
+
+Écoute BLE de 8 secondes : constante commune au scanner et au compte à rebours de l’interface. Temps monotone, finalisation distincte si le système tarde, résultats et erreurs explicites. Sélection désactivée pendant le scan. Si une synchronisation bloque l’ajout, la fenêtre et la sélection sont conservées ; la fenêtre n’est fermée qu’après ouverture acceptée du formulaire. Même protection pour l’ajout manuel. Aucun enregistrement ni association automatiques.
+
+600 tests passent, dont simulations de compte à rebours, finalisation retardée, erreur, blocage de synchronisation et refus du formulaire. Démo FR/EN clair/sombre sans radio ni réseau. À propos relu : disponibilité inchangée ; aide d’ajout de capteur et guides actualisés. Contrôle en lecture seule : seul Mi Flora associé à Crassula présent, aucun nouveau capteur non attribué. Installation après sauvegarde du programme ; données, identités et configuration privées inchangées. Redémarrage requis. Installateur de test précédent à reconstruire avant diffusion.
+
+## 26/10/2026 — Attribution du capteur après scan ou adresse connue
+
+Le formulaire permet une plante existante sans capteur actif, la création d’une nouvelle plante via le formulaire commun, ou l’enregistrement sans attribution. Nom et adresse restent saisis pendant la création de plante ; la nouvelle plante est présélectionnée au retour. Une confirmation explicite nomme le capteur et son attribution. L’ajout sans plante est possible même quand aucune plante n’est disponible ; plusieurs capteurs sans attribution sont autorisés.
+
+Le bouton Capteurs en attente d’attribution retrouve les appareils enregistrés, sans scan ni nouvelle fiche. Association initiale d’un capteur en attente avec sauvegarde SQLite, vérification d’activité et absence d’ancienne attribution. Insertion et association revérifient les conflits dans une transaction d’écriture. Les capteurs déjà attribués ne sont pas déplacés par ce parcours.
+
+602 tests passent. Trois choix et reprise d’un capteur existant vérifiés avec capteurs fictifs, langues FR/EN et thèmes clair/sombre. Démo et À propos actualisés. Installation après sauvegarde du programme, aucune plante ni capteur réel ajouté ou modifié. Redémarrage requis ; reconstruction de l’installateur et publication toujours en attente. Le choix romarin/thym et l’emplacement du deuxième capteur ne sont pas enregistrés comme décisions confirmées.
+
+## 26/10/2026 — Fenêtre absente au démarrage
+
+Deux instances réelles successives observées sans fenêtre ciblable ; pile du second processus dans Tk mainloop, aucun scan en cours sur cette pile. Cause racine du masquage non établie. Ajout d’une remise à l’écran après initialisation du gestionnaire de fenêtres : deiconify, correction d’une position hors écran et lift. Diagnostic local borné window-startup-status.json : PID, date, état, visibilité, géométrie ; aucune variable de configuration ou donnée de plante. Le verrou d’instance demeure inchangé.
+
+Test ciblé sur fenêtre masquée et hors écran réussi, démo FR/EN clair/sombre sans réseau vérifiée. À propos relu : disponibilité inchangée. Correctif de récupération à vérifier sur l’ouverture réelle. Données sauvegardées avant arrêt de l’instance invisible. Pas de publication, installateur précédent à reconstruire.
+
+## 26/10/2026 — Stabilisation des événements de mise en page
+
+Profil du processus invisible : activité répétée des callbacks de redimensionnement des actions, tuiles météo et cartes système, boucle Tk ne terminant pas ses événements idle. La remise à l’écran seule n’a pas suffi. Suppression d’update_idletasks dans le callback de récupération pour éviter une boucle imbriquée. Les callbacks ignorent les changements de hauteur sans changement de largeur ; les cartes système utilisent le même minimum de retour à la ligne (160 px). Grille météo et colonnes système ne sont recalculées que si leur disposition change ; placement des boutons idempotent selon largeur et tailles demandées. Verrou inchangé.
+
+603 tests et démo FR/EN clair/sombre réussis. À propos relu : disponibilité inchangée. Correctif de stabilité installé après sauvegarde du programme, validation sur l’instance réelle à suivre ; aucune donnée de plante modifiée, aucune publication.
+
+## 26/10/2026 — Consolidation documentaire
+
+TODO actif raccourci et reclassé ; anciennes versions conservées par sauvegarde locale. Priorité aux logs/export de diagnostic (non implémentés), puis tests utilisateur et nouvelle candidate. Guides capteurs et support ajoutés ; démo, photos, installation, release et roadmap synchronisés. Dernier résultat complet : 603 tests. Diagnostic de fenêtre réelle : normal et visible après stabilisation. Aucun test matériel, service distant, modification de base, publication, reset de démo ou activation de contribution dans ce lot documentaire.
+
+## 26/10/2026 — Import Raspberry des capteurs sans plante
+
+Correction nécessaire au raccordement multi-capteurs : un capteur actif explicitement autorisé sans plante ne bloque plus le lot de transfert. Sa trame complète est conservée dans le reçu durable avec disposition unassigned, sans ligne dans les mesures ou archives des plantes. L’accusé suit le commit. Le rejeu après association ne rattache pas rétroactivement ces anciennes observations à la nouvelle plante. Les nouvelles observations après association peuvent rejoindre son historique. Capteurs inconnus/inactifs/non autorisés toujours refusés ; aucune fiche automatiquement créée.
+
+605 tests passent ; cas mixte, reprise, préservation et refus d’un capteur non autorisé vérifiés avec données fictives. Reprise des fonctions garden_sync déjà présentes dans l’installation sans les supprimer, et ajout de leurs libellés FR/EN absents. Le suivi technique sans attribution n’a pas encore de vue graphique dédiée dans le PC ; les données restent dans les reçus et sur le Pi. À propos relu : pas d’activation du partage communautaire. Les essais matériels et le raccordement des nouvelles adresses sont suivis séparément ; aucun succès de bout en bout présumé par ces tests.
+
+## 26/10/2026 — Raccordement multi-capteurs validé sur deux passages
+
+Deux nouveaux capteurs raccordés au collecteur Raspberry et à la liste de propriété PC après sauvegardes des configurations et instantanés SQLite. Cadence existante conservée. Deux lectures réelles par nouvel appareil reçues et conservées sur PC ; les données du capteur sans plante restent hors historique des plantes. Rejeu des lots sans doublon. Une tentative intermédiaire de transfert non confirmée a été reprise avec succès ; stabilité à long terme à observer. Redémarrage de la session Gruterra nécessaire pour charger le nouvel importeur. Aucun changement météo/OAuth, de firmware ou d’association des plantes. 605 tests réussis pour le code concerné. Aucune publication.

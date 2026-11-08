@@ -1,6 +1,6 @@
 import unittest,tempfile,sys
 from pathlib import Path
-sys.path.insert(0,'C:/Plantes/_app')
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'_app'))
 from light_schedule import save,load,analyse_profile,profile
 class DatedTests(unittest.TestCase):
  def test_history_preserves_previous_days_and_other_metrics(self):

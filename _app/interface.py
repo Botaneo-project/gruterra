@@ -1,4 +1,6 @@
 import os
+import support_diagnostic
+support_diagnostic.ensure_initialized()
 import json
 from instance_botaneo import exiger_instance_unique
 exiger_instance_unique(graphique=True)
@@ -38,27 +40,29 @@ from botaneo_config import CONFIG_DIR, DATA_DIR
 # CONFIGURATION
 # ============================================================
 
-APP_VERSION = "0.1.7-dev"
+APP_VERSION = botaneo_update.lire_version_locale(Path(__file__).resolve().parent.parent)
 
 root = tk.Tk()
+support_diagnostic.attach_tk(root)
+support_diagnostic.emit("ui_created", "ui")
 
 root.title("Gruterra")
 root.geometry("1100x850")
 root.minsize(900, 650)
 
-BG = "#F2F6F1"
-CARD = "#FBFDF9"
+BG = "#E4EAE1"
+CARD = "#F0F3EB"
 TEXT = "#223228"
-SECONDARY = "#68786E"
-GREEN = "#3F7F52"
-LIGHT_GREEN = "#E4F1E7"
-ORANGE = "#C77D25"
-LIGHT_ORANGE = "#FFF0D8"
+SECONDARY = "#526458"
+GREEN = "#356644"
+LIGHT_GREEN = "#DBE7DA"
+ORANGE = "#8D571A"
+LIGHT_ORANGE = "#F0E7D6"
 RED = "#B94A48"
 LIGHT_RED = "#F8E1E0"
-BORDER = "#D6E2D8"
-BLUE = "#3F6F99"
-LIGHT_BLUE = "#E4EEF7"
+BORDER = "#BACABC"
+BLUE = "#315E83"
+LIGHT_BLUE = "#DDE7ED"
 
 from ui_palette import THEME_CLAIR, THEME_SOMBRE
 
@@ -172,7 +176,8 @@ interface_layout_config = {}
 alertes_config = {}
 netatmo_sections_ouvertes = {
     "stations_proches": False,
-    "equipements_prives": True
+    "equipements_prives": False,
+    "favoris_details": False
 }
 
 filtre_zone_var = FiltreLocaleVar(value="Toutes")
@@ -538,6 +543,12 @@ def appliquer_palette(palette):
     global GREEN, LIGHT_GREEN, ORANGE, LIGHT_ORANGE
     global RED, LIGHT_RED, BORDER, BLUE, LIGHT_BLUE
 
+    if 'root' in globals():
+        from ui_palette import recolor_widgets
+        old=getattr(root,'_gruterra_palette',{key:globals()[key] for key in THEME_CLAIR})
+        recolor_widgets(root,old,palette)
+        root._gruterra_palette=dict(palette)
+
     BG = palette["BG"]
     CARD = palette["CARD"]
     TEXT = palette["TEXT"]
@@ -551,6 +562,12 @@ def appliquer_palette(palette):
     BORDER = palette["BORDER"]
     BLUE = palette["BLUE"]
     LIGHT_BLUE = palette["LIGHT_BLUE"]
+    if 'root' in globals():
+        def notify(widget):
+            callback=getattr(widget,'_gruterra_apply_palette',None)
+            if callback:callback(palette)
+            for child in tuple(widget.winfo_children()):notify(child)
+        notify(root)
 
 
 def basculer_theme():
@@ -604,7 +621,12 @@ def appliquer_theme_interface():
                    health_button, maintenance_button, theme_button):
         configurer_widget(bouton, bg=CARD, fg=TEXT,
                           activebackground=LIGHT_GREEN, activeforeground=TEXT)
+    from ui_palette import apply_settings_button
+    apply_settings_button(settings_button,t('settings'),{'TEXT': TEXT})
     configurer_widget(auto_sync_label, bg=BG, fg=SECONDARY)
+    more_button_home.update_more(t('toolbar_more'),[t('health'),t('maintenance'),t('about')],
+                                {'CARD':CARD,'TEXT':TEXT,'LIGHT_GREEN':LIGHT_GREEN,'LIGHT_BLUE':LIGHT_BLUE})
+    toolbar.refresh_toolbar()
     configurer_widget(header, bg=CARD, highlightbackground=BORDER)
     configurer_widget(footer, bg=CARD, highlightbackground=BORDER)
     configurer_widget(netatmo_frame, bg=CARD, highlightbackground=BORDER)
@@ -792,6 +814,12 @@ def analyser_lumiere_24h(plante_id):
         limite=200
     )
 
+    try:
+        from services.light_quality import mask_for_plant
+        mesures,_=mask_for_plant(database,plante_id,mesures)
+    except Exception:
+        return {'etat':'inconnu','message':t('light_24_not_enough'),
+                'detail':t('light_zero_policy_unavailable'),'couleur':SECONDARY,'fond':BG}
     limite = datetime.now() - timedelta(hours=24)
     luminosites = []
 
@@ -1323,16 +1351,24 @@ def analyser_cycle_arrosage(plante_id):
     }
 
 def _resume_reperes_post_arrosage(points, date_arrosage, avant=None):
-    """Construit une ligne courte avec les repères 10 min, 1 h, 24 h et 48 h."""
+    """Repères distincts à partir de la fin d'une session d'arrosage."""
+    par_date = {}
+    for date_mesure, humidite in points:
+        if date_mesure >= date_arrosage and isinstance(humidite, (int,float)) and 0 <= humidite <= 100:
+            par_date.setdefault(date_mesure,set()).add(humidite)
+    # Identical replays count once; contradictory values at one instant are
+    # ambiguous and cannot be used as a checkpoint.
+    points = sorted((d,next(iter(values))) for d,values in par_date.items() if len(values)==1)
     if not points:
         return t("post_watering_markers_waiting")
 
-    def mesure_proche(minutes):
+    utilises = set()
+    def mesure_proche(minutes, tolerance_minutes):
         cible = date_arrosage + timedelta(minutes=minutes)
         candidates = []
-        tolerance = timedelta(minutes=max(25, minutes * 0.35))
+        tolerance = timedelta(minutes=tolerance_minutes)
         for date_mesure, humidite in points:
-            if date_mesure < date_arrosage:
+            if date_mesure in utilises:
                 continue
             ecart = abs(date_mesure - cible)
             if ecart <= tolerance:
@@ -1340,13 +1376,14 @@ def _resume_reperes_post_arrosage(points, date_arrosage, avant=None):
         if not candidates:
             return None
         candidates.sort(key=lambda item: item[0])
+        utilises.add(candidates[0][1])
         return candidates[0][1], candidates[0][2]
 
     morceaux = []
-    for libelle, minutes in (("10 min", 10), ("1 h", 60), ("24 h", 1440), ("48 h", 2880)):
-        trouve = mesure_proche(minutes)
+    for libelle, minutes, tolerance in (("10 min",10,5),("30 min",30,10),("1 h",60,15),("24 h",1440,240),("48 h",2880,480)):
+        trouve = mesure_proche(minutes, tolerance)
         if trouve:
-            morceaux.append(t("post_watering_marker_value").format(label=libelle, value=f"{trouve[1]:.0f}"))
+            morceaux.append(t("post_watering_marker_value_at").format(label=libelle, value=f"{trouve[1]:.0f}", date=trouve[0].strftime('%d/%m %H:%M')))
         else:
             morceaux.append(t("post_watering_marker_missing").format(label=libelle))
 
@@ -1417,7 +1454,12 @@ def analyser_apres_arrosage(plante_id):
                     derniere_avant = (date_mesure, float(humidite))
                 except (TypeError, ValueError):
                     pass
-    reperes_post_arrosage = _resume_reperes_post_arrosage(points, date_arrosage, derniere_avant)
+    date_fin_session = session_arrosage.get('date_fin') if session_arrosage else date_arrosage
+    if not isinstance(date_fin_session, datetime):
+        date_fin_session = date_arrosage
+    if date_fin_session.tzinfo:
+        date_fin_session = date_fin_session.astimezone().replace(tzinfo=None)
+    reperes_post_arrosage = _resume_reperes_post_arrosage(points, date_fin_session, derniere_avant)
     arrosage_txt = formater_session_arrosage(session_arrosage) if session_arrosage else None
     if not arrosage_txt:
         quantite = dernier[3]
@@ -1584,16 +1626,26 @@ def lancer_collecte_prioritaire(
     """Demande une collecte prioritaire au collecteur responsable du capteur."""
 
     def lancer():
+        reservation = False
         try:
-            capteur = obtenir_capteur_plante(plante_id)
-            if capteur is None:
-                status_var.set(message_sans_capteur)
-                return
-
             if demande_id:
                 from watering_schedule import claim
                 if not claim(demande_id):
                     return
+                reservation = True
+            capteur = obtenir_capteur_plante(plante_id)
+            if capteur is None:
+                if demande_id:
+                    try:
+                        database.marquer_collecte_prioritaire_tentee(demande_id,statut='sans_capteur',commentaire=message_sans_capteur)
+                    except Exception:
+                        pass
+                    from watering_schedule import release
+                    release(plante_id)
+                    reservation = False
+                status_var.set(message_sans_capteur)
+                return
+
             status_var.set(message_lancement)
 
             def arriere_plan():
@@ -1621,13 +1673,23 @@ def lancer_collecte_prioritaire(
                             )
                         except Exception:
                             pass
+                        from watering_schedule import release
+                        release(plante_id)
                     status_var.set(t('interface_text_1660').format(v0=libelle, v1=prefixe, v2=message))
                     actualiser_interface()
 
-                root.after(0, terminer)
+                try:
+                    root.after(0, terminer)
+                except Exception:
+                    if demande_id:
+                        from watering_schedule import release
+                        release(plante_id)
 
             threading.Thread(target=arriere_plan, daemon=True).start()
         except Exception:
+            if reservation:
+                from watering_schedule import release
+                release(plante_id)
             status_var.set(t('interface_text_1669').format(v0=libelle))
 
     root.after(delai_ms, lancer)
@@ -1939,7 +2001,7 @@ def ouvrir_evaluation_sante_plante(plante_id, nom_plante):
     commentaire_entry.focus_set()
 
 
-def ouvrir_arrosage_plante(plante_id, nom_plante):
+def ouvrir_arrosage_plante(plante_id, nom_plante, *, on_saved=None):
     fenetre = tk.Toplevel(root)
     fenetre.title(t("watering_title"))
     fenetre.configure(bg=CARD)
@@ -2185,30 +2247,30 @@ def ouvrir_arrosage_plante(plante_id, nom_plante):
             erreur.set(t("watering_save_failed"))
             return
 
-        demande_id = None
+        plan_suivi = None
         collecte_indisponible = False
         try:
-            demande_id = database.enregistrer_collecte_prioritaire(
-                plante_id,
-                arrosage_id=arrosage_id,
-                date_creation=date_arrosage,
-                raison="post_arrosage",
-                priorite=10,
-                commentaire=t('interface_text_2218'),
-                date_prevue=date_arrosage
-            )
-            demande_10min_id = database.enregistrer_collecte_prioritaire(
-                plante_id, arrosage_id=arrosage_id, date_creation=date_arrosage,
-                raison='post_arrosage_10min', priorite=10,
-                date_prevue=(datetime.fromisoformat(date_arrosage)+timedelta(minutes=10)).isoformat(timespec='seconds')
-            )
+            from watering_schedule import prepare_session_requests
+            plan_suivi = prepare_session_requests(plante_id, arrosage_id)
         except Exception:
             # Watering is already committed: do not invite a duplicate retry.
             collecte_indisponible = True
 
         fenetre.destroy()
-        actualiser_interface()
-        suivi = analyser_apres_arrosage(plante_id)
+        affichage_indisponible = False
+        try:
+            actualiser_interface()
+        except Exception:
+            # Watering is durable: refresh errors must never invite another save.
+            affichage_indisponible = True
+        try:
+            suivi = analyser_apres_arrosage(plante_id)
+        except Exception:
+            suivi = None
+            affichage_indisponible = True
+        if on_saved is not None:
+            try: on_saved(plante_id, arrosage_id)
+            except Exception: affichage_indisponible = True
         suffixe_suivi = " · " + t("post_watering_started") if suivi else ""
         if rappel_date:
             status_var.set(t("watering_saved_with_reminder").format(date=formater_date(rappel_date)) + suffixe_suivi)
@@ -2216,14 +2278,35 @@ def ouvrir_arrosage_plante(plante_id, nom_plante):
             status_var.set(t("watering_saved") + suffixe_suivi + ".")
         if collecte_indisponible:
             status_var.set(status_var.get()+" "+t('watering_saved_collect_unavailable'))
-        else:
-            lancer_collecte_prioritaire_apres_arrosage(plante_id, demande_id, 1000)
-            lancer_collecte_prioritaire_apres_arrosage(plante_id, demande_10min_id, 10 * 60 * 1000)
+        elif os.environ.get('BOTANEO_DEMO') == '1':
+            status_var.set(status_var.get()+" "+t('watering_followup_demo'))
+        elif os.environ.get('BOTANEO_DEMO') != '1':
+            status_var.set(status_var.get()+" "+t('watering_followup_planned'))
+            if plan_suivi.get('immediate'):
+                lancer_collecte_prioritaire_apres_arrosage(plante_id, plan_suivi['immediate'], 1000)
+            for minutes in (10,30,60):
+                ident=plan_suivi['slots'].get(f'post_arrosage_{minutes}min')
+                if ident:
+                    lancer_collecte_prioritaire_apres_arrosage(plante_id, ident, minutes*60*1000)
+        if affichage_indisponible:
+            status_var.set(status_var.get()+' '+t('nav_saved_refresh_pending'))
 
+    tracked_entries = []
+    def collect_entries(widget):
+        if isinstance(widget, (tk.Entry, ttk.Combobox)):
+            tracked_entries.append((widget, widget.get()))
+        for child in widget.winfo_children(): collect_entries(child)
+    collect_entries(contenu)
+    initial_reminder = rappel_var.get()
+    def annuler_saisie():
+        dirty = rappel_var.get() != initial_reminder or any(widget.get() != value for widget, value in tracked_entries)
+        if dirty and not messagebox.askyesno(t("nav_unsaved_title"), t("nav_discard_watering"), parent=fenetre): return
+        fenetre.destroy()
+    fenetre.protocol("WM_DELETE_WINDOW", annuler_saisie)
     boutons = tk.Frame(pied, bg=CARD)
     boutons.pack(fill="x", padx=20, pady=(0, 15))
     tk.Button(boutons, text=t("save"), command=enregistrer, bg=LIGHT_GREEN, fg=TEXT, activebackground=LIGHT_GREEN, relief="flat", cursor="hand2").pack(side="right")
-    tk.Button(boutons, text=t("cancel"), command=fenetre.destroy, bg=BG, fg=TEXT, relief="flat", cursor="hand2").pack(side="left")
+    tk.Button(boutons, text=t("cancel"), command=annuler_saisie, bg=BG, fg=TEXT, relief="flat", cursor="hand2").pack(side="left")
 
     from meteo_nappes import harmoniser
     def harmoniser_choix(widget):
@@ -2281,7 +2364,7 @@ def creer_valeur(parent, titre, valeur):
 def alerte_principale_plante(plante_id):
     try:
         plante = database.get_plante(plante_id)
-        alertes = construire_alertes([plante]) if plante else []
+        alertes = construire_alertes([plante], inclure_globales=False) if plante else []
     except Exception:
         alertes = []
     for niveau in ("danger", "attention", "info"):
@@ -2314,14 +2397,21 @@ def plante_passe_filtres(plante):
 
     capteur = obtenir_capteur_plante(plante_id)
     filtre_capteur = filtre_capteur_var.get()
-    if filtre_capteur == "Avec capteur" and not capteur:
-        return False
-    if filtre_capteur == "Sans capteur" and capteur:
-        return False
+    from plant_navigation import connected_mappings, has_sensor
+    if filtre_capteur in ("Avec capteur", "Sans capteur"):
+        try:
+            equipee = has_sensor(plante_id, capteur, connected_mappings())
+        except Exception:
+            # Unknown associations must not silently become "without sensor".
+            equipee = None if not capteur else True
+        if equipee is not None and ((filtre_capteur == "Avec capteur") != equipee):
+            return False
 
     filtre_attention = filtre_attention_var.get()
-    if filtre_attention == t("decision_watch") and not alerte_principale_plante(plante_id):
-        return False
+    if filtre_attention == t("decision_watch"):
+        alerte = alerte_principale_plante(plante_id)
+        if not alerte or alerte.get("niveau") not in ("danger", "attention"):
+            return False
 
     return True
 
@@ -3003,7 +3093,7 @@ def creer_carte_plante(parent, plante):
         relief="flat",
         cursor="hand2",
         command=lambda pid=plante_id:
-            ouvrir_historique(root, pid, synchroniser)
+            historique_depuis_accueil(pid)
     ).pack(
         side="left",
         padx=(0, 8)
@@ -3266,14 +3356,16 @@ def afficher_prevision_2h(parent):
     rafale = formater_prevision_valeur(prevision_2h_data.get("rafale"), " km/h")
     ciel = prevision_2h_data.get("lumiere") or "—"
 
-    creer_ligne_netatmo_compacte(bloc, [
-        (t("rain_2h"), pluie),
-        (t("max_rain_intensity"), intensite),
-        (t("temperature"), temperature),
-        (t("wind"), vent),
-        (t("gusts"), rafale),
-        (t("sky"), ciel),
-    ])
+    from prevision_resume_ui import render
+    render(bloc, [
+        ('pluie_2h', t('rain_2h'), pluie, BLUE),
+        ('pluie_intensite', t('forecast_intensity_label'), intensite, BLUE),
+        ('temperature', t('temperature'), temperature, ORANGE),
+        ('vent', t('wind'), vent, BLUE),
+        ('rafale', t('gusts'), rafale, BLUE),
+        ('ciel', t('sky'), ciel, TEXT),
+    ], {'LIGHT_BLUE': LIGHT_BLUE, 'CARD': CARD, 'SECONDARY': SECONDARY})
+
 
     message = prevision_2h_data.get("message_pluie") or t("local_forecast_loaded")
     if prevision_2h_error:
@@ -3655,113 +3747,71 @@ def style_valeur_netatmo(titre, valeur):
     if "humid" in titre_min or "💧" in titre_min:
         return CARD, GREEN
 
-    if "pression" in titre_min or "🔵" in titre_min:
-        return CARD, "#4867C8"
+    if "pression" in titre_min or "pressure" in titre_min or "🔵" in titre_min:
+        return CARD, BLUE
 
     if "co₂" in titre_min or "co2" in titre_min or "🌬" in titre_min:
-        return CARD, "#7650B8"
+        return CARD, BLUE
 
-    if "bruit" in titre_min or "🔊" in titre_min:
+    if "bruit" in titre_min or "noise" in titre_min or "sound" in titre_min or "🔊" in titre_min:
         return CARD, SECONDARY
 
     return CARD, TEXT
 
 
 def creer_valeur_netatmo(parent, titre, valeur):
-
-    fond, couleur = style_valeur_netatmo(
-        titre,
-        valeur
-    )
-
-    bloc = tk.Frame(
-        parent,
-        bg=fond,
-        highlightbackground=BORDER,
-        highlightthickness=1,
-        width=145,
-        height=76
-    )
-
-    bloc.pack(
-        side="left",
-        expand=True,
-        fill="both",
-        padx=4
-    )
-    bloc.pack_propagate(False)
-
-    valeur_txt = str(valeur)
-    if valeur_txt in ("—", t('interface_text_4100'), t('interface_text_5146')):
-        valeur_font = ("Segoe UI", 9, "bold")
-    else:
-        valeur_font = ("Segoe UI", 14, "bold")
-
-    tk.Label(
-        bloc,
-        text=valeur,
-        font=valeur_font,
-        fg=couleur,
-        bg=fond,
-        wraplength=130,
-        justify="center"
-    ).pack(
-        fill="x",
-        pady=(10, 0)
-    )
-
-    tk.Label(
-        bloc,
-        text=titre,
-        font=("Segoe UI", 8),
-        fg=SECONDARY,
-        bg=fond,
-        wraplength=130,
-        justify="center"
-    ).pack(
-        fill="x",
-        pady=(1, 8)
-    )
+    fond, couleur = style_valeur_netatmo(titre, valeur)
+    bloc = tk.Frame(parent, bg=fond, highlightbackground=BORDER, highlightthickness=1)
+    bloc.pack(side='left', expand=True, fill='both', padx=4)
+    absent = str(valeur) in ('—', t('interface_text_4100'), t('interface_text_5146'))
+    value_label = tk.Label(bloc, text=valeur, font=('Segoe UI',9 if absent else 14,'bold'),
+                           fg=couleur, bg=fond, width=1, wraplength=180, justify='center')
+    value_label.pack(fill='x', padx=6, pady=(6,0))
+    from meteo_synthese import dessiner_picto, cle_picto
+    heading = tk.Frame(bloc,bg=fond)
+    heading.pack(padx=6,pady=(2,5))
+    dessiner_picto(heading,cle_picto(titre),couleur,fond)
+    label = titre
+    while label and not label[0].isalnum():label=label[1:]
+    title_label=tk.Label(heading,text=label,font=('Segoe UI',9,'bold'),fg=TEXT,bg=fond,
+                         wraplength=150,justify='left',anchor='w')
+    title_label.pack(side='left')
+    previous=[None]
+    def adapt(event):
+        width=max(60,event.width-14)
+        if previous[0]==width:return
+        previous[0]=width
+        value_label.configure(wraplength=width)
+        title_label.configure(wraplength=max(45,width-36))
+    bloc.bind('<Configure>',adapt)
+    return bloc
 
 
 def creer_ligne_netatmo_compacte(parent, valeurs, colonnes=4):
-
-    if not valeurs:
-        return
-
-    for debut in range(0, len(valeurs), colonnes):
-        groupe = valeurs[debut:debut + colonnes]
-
-        ligne = tk.Frame(
-            parent,
-            bg=CARD
-        )
-
-        ligne.pack(
-            fill="x",
-            padx=12,
-            pady=(0, 8)
-        )
-
-        for titre, valeur in groupe:
-            creer_valeur_netatmo(
-                ligne,
-                titre,
-                valeur
-            )
-
-        # Complete visuellement la ligne pour garder une grille stable.
-        for _ in range(max(0, colonnes - len(groupe))):
-            spacer = tk.Frame(
-                ligne,
-                bg=CARD,
-                highlightbackground=CARD,
-                highlightthickness=1,
-                width=145,
-                height=76
-            )
-            spacer.pack(side="left", expand=True, fill="both", padx=4)
-            spacer.pack_propagate(False)
+    if not valeurs:return
+    from tkinter import font as tkfont
+    ligne=tk.Frame(parent,bg=CARD)
+    ligne.pack(fill='x',padx=12,pady=(0,8))
+    tiles=[]
+    for titre,valeur in valeurs:
+        tile=creer_valeur_netatmo(ligne,titre,valeur)
+        tile.pack_forget();tiles.append(tile)
+    previous=[None]
+    def adapt(event=None):
+        width=ligne.winfo_width()
+        if width<2:return
+        minimum=max(170,tkfont.Font(ligne,font=('Segoe UI',14,'bold')).measure('1000 hPa')+48)
+        columns=min(max(1,colonnes),len(tiles),max(1,width//minimum))
+        signature=(width,columns)
+        if previous[0]==signature:return
+        previous[0]=signature
+        for col in range(max(1,colonnes)):
+            ligne.columnconfigure(col,weight=1 if col<columns else 0,
+                                  uniform='station' if col<columns else '')
+        for index,tile in enumerate(tiles):
+            tile.grid(row=index//columns,column=index%columns,sticky='nsew',padx=4,pady=3)
+    ligne.bind('<Configure>',adapt);adapt()
+    return ligne
 
 
 def contient_mesure(mesures, cles):
@@ -3973,14 +4023,14 @@ def creer_bloc_netatmo(parent, element):
                 )
             ),
             (
-                "☔ 1 h",
+                t('weather_rain_period_1h'),
                 formater_nombre(
                     mesures.get("pluie_1h"),
                     " mm"
                 )
             ),
             (
-                "🌧️ 24 h",
+                t('weather_rain_period_24h'),
                 formater_nombre(
                     mesures.get("pluie_24h"),
                     " mm"
@@ -3988,6 +4038,10 @@ def creer_bloc_netatmo(parent, element):
             )
             ]
         )
+
+    if contient_mesure(mesures, ('pluie', 'pluie_1h', 'pluie_24h')):
+        tk.Label(bloc, text=t('weather_rain_period_help'), font=('Segoe UI', 8),
+                 fg=SECONDARY, bg=CARD, anchor='w', justify='left', wraplength=700).pack(fill='x', padx=15, pady=(0, 7))
 
     if contient_mesure(
         mesures,
@@ -4026,56 +4080,38 @@ def creer_bloc_netatmo(parent, element):
             ]
         )
 
-    creer_titre_section(
-        bloc,
-        t('interface_text_3998')
-    )
+    # Keep freshness visible; technical dates and raw fields are optional details.
+    stamp = mesures.get("date_mesure")
+    if stamp:
+        tk.Label(bloc, text=t('home_weather_reading').format(value=stamp),
+                 font=("Segoe UI", 8), fg=SECONDARY, bg=CARD,
+                 anchor="w").pack(fill="x", padx=15, pady=(2, 4))
 
-    creer_ligne_netatmo_compacte(
-        bloc,
-        [
-        (
-            t('interface_text_2473'),
-            mesures.get("date_mesure") or "—"
-        ),
-        (
-            "⬆️ Max",
-            mesures.get("date_max_temp") or "—"
-        ),
-        (
-            "⬇️ Min",
-            mesures.get("date_min_temp") or "—"
-        )
-        ]
-    )
-
-    autres_donnees = []
-
-    for cle in sorted(brut):
-
-        if cle in NETATMO_CHAMPS_AFFICHES:
-            continue
-
-        autres_donnees.append(
-            (
-                NETATMO_LIBELLES_BRUTS.get(cle, cle),
-                formater_valeur_netatmo(cle, brut.get(cle))
-            )
-        )
-
-    if autres_donnees:
-
-        creer_titre_section(
-            bloc,
-            t('interface_text_4043')
-        )
-
-        for index in range(0, len(autres_donnees), 4):
-
-            creer_ligne_netatmo_compacte(
-                bloc,
-                autres_donnees[index:index + 4]
-            )
+    details = []
+    for key, label in (("date_max_temp", "home_weather_max_time"),
+                       ("date_min_temp", "home_weather_min_time")):
+        if mesures.get(key):
+            details.append((t(label), mesures[key]))
+    for key in sorted(brut):
+        if key not in NETATMO_CHAMPS_AFFICHES and brut[key] is not None:
+            details.append((NETATMO_LIBELLES_BRUTS.get(key, key),
+                            formater_valeur_netatmo(key, brut[key])))
+    if details:
+        detail_frame = tk.Frame(bloc, bg=CARD)
+        def toggle_details():
+            if detail_frame.winfo_manager():
+                detail_frame.pack_forget()
+                detail_button.configure(text="▶ " + t('home_weather_details'))
+            else:
+                detail_frame.pack(fill="x", padx=0, pady=(0, 4))
+                detail_button.configure(text="▼ " + t('home_weather_details'))
+        detail_button = tk.Button(bloc, text="▶ " + t('home_weather_details'),
+                                  command=toggle_details, bg=CARD, fg=TEXT,
+                                  activebackground=CARD, activeforeground=TEXT,
+                                  relief="flat", anchor="w", cursor="hand2")
+        detail_button.pack(fill="x", padx=12, pady=(0, 4))
+        for index in range(0, len(details), 4):
+            creer_ligne_netatmo_compacte(detail_frame, details[index:index + 4])
 
 
 def creer_bloc_station_publique(parent, station):
@@ -4368,8 +4404,12 @@ def creer_tuile_synthese_netatmo(parent, titre, info, couleur_fond, couleur):
     tuiles.append(bloc)
     parent.tuiles_meteo = tuiles
 
+    previous_layout=[None]
     def disposer(event=None):
         colonnes = 4 if parent.winfo_width() >= 800 else 2 if parent.winfo_width() >= 400 else 1
+        signature=(colonnes,len(parent.tuiles_meteo))
+        if previous_layout[0]==signature:return
+        previous_layout[0]=signature
         for colonne in range(4):
             parent.grid_columnconfigure(colonne, weight=1 if colonne < colonnes else 0)
         for index, tuile in enumerate(parent.tuiles_meteo):
@@ -4419,98 +4459,19 @@ def afficher_synthese_netatmo(parent):
         afficher_prevision_2h(parent)
         return
 
-    bloc = tk.Frame(
-        parent,
-        bg=LIGHT_GREEN,
-        highlightbackground=BORDER,
-        highlightthickness=1
-    )
-    bloc.pack(fill="x", padx=20, pady=(10, 8))
-
-    entete = tk.Frame(bloc, bg=LIGHT_GREEN)
-    entete.pack(fill="x", padx=12, pady=(8, 3))
-
-    tk.Label(
-        entete,
-        text=t("local_weather_summary"),
-        font=("Segoe UI", 12, "bold"),
-        fg=GREEN,
-        bg=LIGHT_GREEN,
-        anchor="w"
-    ).pack(side="left")
-
-    tk.Label(
-        entete,
-        text=t("best_netatmo_source"),
-        font=("Segoe UI", 8),
-        fg=SECONDARY,
-        bg=LIGHT_GREEN,
-        anchor="e"
-    ).pack(side="right")
-
-    ligne1 = tk.Frame(bloc, bg=LIGHT_GREEN)
-    ligne1.pack(fill="x", padx=8, pady=(4, 6))
-
-    creer_tuile_synthese_netatmo(
-        ligne1,
-        t('temperature'),
-        choisir_mesure_netatmo("temperature", " °C"),
-        CARD,
-        ORANGE
-    )
-    creer_tuile_synthese_netatmo(
-        ligne1,
-        t('interface_text_2665'),
-        choisir_mesure_netatmo("humidite", " %"),
-        CARD,
-        GREEN
-    )
-    creer_tuile_synthese_netatmo(
-        ligne1,
-        t('interface_text_4456'),
-        choisir_mesure_netatmo("pression", " hPa"),
-        CARD,
-        BLUE
-    )
-    creer_tuile_synthese_netatmo(
-        ligne1,
-        t('interface_text_4463'),
-        choisir_mesure_netatmo("pluie_1h", " mm"),
-        CARD,
-        BLUE
-    )
-
-    ligne2 = tk.Frame(bloc, bg=LIGHT_GREEN)
-    ligne2.pack(fill="x", padx=8, pady=(0, 10))
-
-    creer_tuile_synthese_netatmo(
-        ligne2,
-        t("weather_rain_24h"),
-        choisir_mesure_netatmo("pluie_24h", " mm"),
-        CARD,
-        BLUE
-    )
-    creer_tuile_synthese_netatmo(
-        ligne2,
-        t('wind'),
-        choisir_mesure_netatmo("vent", " km/h"),
-        CARD,
-        BLUE
-    )
-    creer_tuile_synthese_netatmo(
-        ligne2,
-        t('interface_text_4488'),
-        choisir_mesure_netatmo("rafale", " km/h"),
-        CARD,
-        BLUE
-    )
-    creer_tuile_synthese_netatmo(
-        ligne2,
-        t('interface_text_4495'),
-        choisir_mesure_netatmo("direction_vent", "°"),
-        CARD,
-        TEXT
-    )
+    items = [
+        {'title': t(key), 'info': choisir_mesure_netatmo(field, unit), 'color': color}
+        for key, field, unit, color in [
+            ('temperature', 'temperature', ' °C', ORANGE),
+            ('interface_text_2665', 'humidite', ' %', GREEN),
+            ('interface_text_4456', 'pression', ' hPa', BLUE),
+            ('interface_text_4463', 'pluie_1h', ' mm', BLUE),
+            ('weather_rain_24h', 'pluie_24h', ' mm', BLUE),
+            ('wind', 'vent', ' km/h', BLUE),
+            ('interface_text_4488', 'rafale', ' km/h', BLUE),
+            ('interface_text_4495', 'direction_vent', '°', TEXT),
+        ]
+    ]
 
     from meteo_pluie import derniere_pluie
     import sqlite3
@@ -4522,13 +4483,13 @@ def afficher_synthese_netatmo(parent):
     if dernier:
         date, mm, source, periode = dernier
         texte_pluie = t('weather_rain_history_last').format(date=date.replace('T', ' '), mm=mm, source=source, periode='1 h' if periode == 'pluie_1h' else '24 h')
-    pluie_resume = tk.Frame(bloc, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
-    pluie_resume.pack(fill='x', padx=12, pady=(0, 10))
-    tk.Label(pluie_resume, text=t('weather_rain_history_title'), bg=CARD, fg=BLUE,
-             font=('Segoe UI', 10, 'bold'), anchor='w').pack(fill='x', padx=12, pady=(8, 3))
-    tk.Label(pluie_resume, text=texte_pluie, bg=CARD, fg=TEXT, anchor='w', justify='left', wraplength=750).pack(fill='x', padx=12)
-    tk.Label(pluie_resume, text=t('weather_rain_history_scope'), bg=CARD, fg=SECONDARY,
-             anchor='w', justify='left', wraplength=750).pack(fill='x', padx=12, pady=(3, 8))
+    from meteo_resume_ui import render
+    return render(parent, items, {'BG': BG, 'CARD': CARD, 'TEXT': TEXT,
+                  'SECONDARY': SECONDARY, 'BORDER': BORDER, 'GREEN': GREEN, 'BLUE': BLUE},
+                  title=t('local_weather_summary'), subtitle=t('best_netatmo_source'),
+                  format_date=formater_date, history_title=t('weather_rain_history_title'),
+                  history_text=texte_pluie, history_scope=t('weather_rain_history_scope'))
+
 
 
 def creer_titre_netatmo_liste(parent, titre, sous_titre=None):
@@ -4564,6 +4525,31 @@ def creer_titre_netatmo_liste(parent, titre, sous_titre=None):
         )
 
 
+def synchroniser_historique_netatmo(resultats):
+    """Optional history runs after the existing Netatmo authentication flow."""
+    if os.environ.get('BOTANEO_DEMO') == '1':
+        return
+    try:
+        import requests
+        import time
+        from netatmo_history_core import sync_known_station
+        sources=resultats.get('privees', {})
+        stations=sources.get('data')
+        if sources.get('error') or stations is None:
+            return
+        sync_known_station(DATA_DIR / 'netatmo_interieur_export.sqlite3',netatmo,stations,int(time.time()),requests.get)
+    except Exception as exc:
+        # Optional environmental history cannot block local plant functions.
+        support_diagnostic.exception(type(exc),exc.__traceback__,'netatmo_history')
+
+
+def programmer_historique_netatmo():
+    """When open, use the normal guarded weather refresh about once an hour."""
+    if os.environ.get('BOTANEO_DEMO') != '1':
+        actualiser_netatmo_seul()
+        root.after(60*60*1000,programmer_historique_netatmo)
+
+
 def actualiser_netatmo_seul():
     global netatmo_loading
     if netatmo_loading or str(sync_button['state']) == 'disabled':
@@ -4582,6 +4568,7 @@ def actualiser_netatmo_seul():
             sync_button.config(state='normal')
     def charger():
         resultats = recuperer_sources(netatmo)
+        synchroniser_historique_netatmo(resultats)
         recuperer_prevision_2h_avec_cache()
         root.after(0, terminer, resultats)
     threading.Thread(target=charger, daemon=True).start()
@@ -4734,13 +4721,12 @@ def afficher_netatmo():
 
     if stations_favorites:
 
-        creer_titre_netatmo_liste(
-            netatmo_frame,
-            t('interface_text_4707'),
-            t('interface_text_4714')
+        favoris_ouverts = creer_titre_netatmo_repliable(
+            netatmo_frame, "favoris_details",
+            t('interface_text_4707'), None, len(stations_favorites)
         )
 
-        for station_publique in stations_favorites:
+        for station_publique in (stations_favorites if favoris_ouverts else []):
 
             creer_bloc_station_publique(
                 netatmo_frame,
@@ -4866,6 +4852,7 @@ def synchroniser():
 
 
 def synchroniser_arriere_plan():
+    support_diagnostic.emit("sync_start", "sync")
 
     # --------------------------------------------------------
     # Mi Flora
@@ -4932,6 +4919,7 @@ def synchroniser_arriere_plan():
         )
 
     except Exception as e:
+        support_diagnostic.exception(type(e), e.__traceback__, "sync")
 
         resultat_miflora = {
             "ok": False,
@@ -4947,6 +4935,7 @@ def synchroniser_arriere_plan():
     import home_assistant_sync
     resultat_miflora['ha_result'] = home_assistant_sync.synchronize()
     resultats_meteo = recuperer_sources(netatmo)
+    synchroniser_historique_netatmo(resultats_meteo)
     root.after(0, afficher_etape_netatmo, t("sync_forecast_reading"), 70)
     recuperer_prevision_2h_avec_cache()
     root.after(0, synchronisation_terminee, resultat_miflora, resultats_meteo)
@@ -4958,6 +4947,8 @@ def controle_raspberry_a_programmer(resultat_miflora):
         if not raspberry_resultat:
             # Quand le Raspberry suffit, ses champs sont directement dans le résultat capteur.
             raspberry_resultat = resultat
+        if raspberry_resultat.get("history_pending"):
+            return True
         if not raspberry_resultat.get("collection_pending") and raspberry_resultat.get("collect_accepted") is not True:
             continue
         if raspberry_resultat.get("fresh_measurement_confirmed") is True:
@@ -4968,7 +4959,7 @@ def controle_raspberry_a_programmer(resultat_miflora):
     return False
 
 
-def programmer_controle_raspberry(delai_ms=2 * 60 * 1000):
+def programmer_controle_raspberry(delai_ms=2 * 60 * 1000, tentatives=5):
     def lancer():
         if str(sync_button['state']) == 'disabled':
             root.after(60 * 1000, lancer)
@@ -4986,6 +4977,8 @@ def programmer_controle_raspberry(delai_ms=2 * 60 * 1000):
                 if resultat.get("ok"):
                     status_var.set(t("sync_raspberry_check_done_with_message").format(message=message))
                     actualiser_interface()
+                    if resultat.get('history_pending') and tentatives > 1:
+                        programmer_controle_raspberry(delai_ms, tentatives-1)
                 else:
                     status_var.set(message)
 
@@ -5024,6 +5017,7 @@ def controles_humidite_zero_a_programmer(resultat_miflora):
 def synchronisation_terminee(resultat_miflora, resultats_meteo):
     global auto_sync_en_cours
 
+    support_diagnostic.emit("sync_done" if resultat_miflora.get("ok") else "sync_failed", "sync")
     appliquer_resultats_meteo(resultats_meteo)
     erreur_netatmo = resultats_meteo['privees']['error']
     donnees_netatmo = resultats_meteo['privees']['data']
@@ -5451,32 +5445,48 @@ def verifier_update_au_demarrage():
 def texte_a_propos(verifier_distant=False):
     racine = Path(__file__).resolve().parent.parent
     lignes = [
-        "Gruterra",
+        'Gruterra',
         t('interface_text_5403').format(v0=APP_VERSION),
+        t('about_version_note'),
+        '',
+        t('about_purpose'),
+        '',
+        t('interface_text_5412'),
+        t('interface_text_5430'),
+        t('interface_text_5431'),
+        t('about_connected_sensors'),
+        t('about_ha_drafts'),
+        t('about_sensor_assignment'),
+        t('interface_text_5435'),
+        t('about_lighting'),
+        t('interface_text_5434'),
+        t('about_watering_observations'),
+        t('about_watering_sessions'),
+        t('about_photo_journal'),
+        t('about_support_diagnostic'),
+        t('about_toolbar_more'),
+        t('about_weather_compact'),
+        t('about_environment_history'),
+        t('interface_text_5433'),
+        t('interface_text_5415'),
+        '',
+        t('about_limits'),
+        '',
+        t('about_community'),
+        '',
+        t('interface_text_5441'),
+        t('interface_text_5442'),
+        t('about_backup_note'),
+        '',
+        t('about_technical'),
         t('interface_text_5421').format(v0=git_revision_courte()),
-        "",
-        t('interface_text_5406'),
         t('interface_text_5407').format(v0=racine),
         t('interface_text_5408').format(v0=Path(__file__).resolve().parent),
         t('interface_text_5409').format(v0=database.DB_PATH),
         t('interface_text_5427').format(v0=CONFIG_DIR),
-        "",
-        t('interface_text_5412'),
-        t('interface_text_5430'),
-        t('interface_text_5431'),
-        t('interface_text_5415'),
-        t('interface_text_5433'),
-        t('interface_text_5434'),
-        t('interface_text_5435'),
-        "",
         t('interface_text_5420').format(v0=etat_raspberry_a_propos()),
-        "",
+        '',
         resume_mise_a_jour_a_propos(racine, verifier_distant=verifier_distant),
-        "",
-        t('interface_text_5441'),
-        t('interface_text_5442'),
-        t('interface_text_5443'),
-        t('interface_text_5444'),
     ]
     return texte_interface_utf8_sur("\n".join(lignes))
 
@@ -5485,7 +5495,8 @@ def ouvrir_a_propos():
     fenetre = tk.Toplevel(root)
     fenetre.title(t("about_title"))
     fenetre.configure(bg=CARD)
-    fenetre.resizable(False, False)
+    fenetre.resizable(True, True)
+    fenetre.geometry('780x650');fenetre.minsize(560,420)
     fenetre.transient(root)
 
     tk.Label(
@@ -5519,7 +5530,10 @@ def ouvrir_a_propos():
     zone.configure(state="disabled")
 
     boutons = tk.Frame(fenetre, bg=CARD)
-    boutons.pack(fill="x", padx=20, pady=(0, 16))
+    boutons.pack(side="bottom", fill="x", padx=20, pady=(0, 16), before=zone)
+    about_scroll=ttk.Scrollbar(fenetre,orient="vertical",command=zone.yview)
+    about_scroll.pack(side="right",fill="y",before=zone)
+    zone.configure(yscrollcommand=about_scroll.set,insertbackground=TEXT,selectbackground=LIGHT_BLUE,selectforeground=TEXT)
 
     dernier_verifier_distant = {"valeur": False}
 
@@ -5553,6 +5567,15 @@ def ouvrir_a_propos():
         root.clipboard_clear()
         root.clipboard_append(texte_a_propos(verifier_distant=dernier_verifier_distant["valeur"]))
         status_var.set(t("about_copied"))
+
+    def diagnostic_support():
+        from support_diagnostic_ui import open_window
+        open_window(fenetre, Path(__file__).resolve().parent.parent,
+                    demo=os.environ.get('BOTANEO_DEMO') == '1', language=langue_interface,
+                    palette={'BG': BG, 'TEXT': TEXT, 'CARD': CARD})
+
+    tk.Button(boutons, text=t('support_diagnostic_button'), command=diagnostic_support,
+              bg=BG, fg=TEXT, activebackground=CARD, relief='flat', cursor='hand2').pack(side='left', padx=8)
 
     def copier_diagnostic_update_json():
         root.clipboard_clear()
@@ -5604,6 +5627,9 @@ def ouvrir_a_propos():
         relief="flat",
         cursor="hand2"
     ).pack(side="right")
+
+    from ui_action_flow import reflow_actions
+    reflow_actions(boutons)
 
 
 def format_octets(nombre):
@@ -6056,6 +6082,10 @@ def ouvrir_sante_systeme():
     boutons.pack(fill="x", padx=20, pady=(0, 16))
     tk.Button(boutons, text=t("refresh_button"), command=rafraichir, bg=LIGHT_GREEN, fg=GREEN, activebackground=LIGHT_GREEN, relief="flat", cursor="hand2").pack(side="left", padx=(0, 8))
     tk.Button(boutons, text=t("copy"), command=copier, bg=LIGHT_BLUE, fg=BLUE, activebackground=LIGHT_BLUE, relief="flat", cursor="hand2").pack(side="left")
+    def ouvrir_suivi_sauvegardes():
+        from raspberry_backup_status_ui import open_window
+        open_window(fenetre, palette={'card':CARD,'bg':BG,'text':TEXT,'secondary':SECONDARY,'button_bg':LIGHT_BLUE,'button_fg':BLUE}, t=t, demo=os.environ.get('BOTANEO_DEMO')=='1')
+    tk.Button(boutons, text=t('backup_status_title'), command=ouvrir_suivi_sauvegardes, bg=LIGHT_BLUE, fg=BLUE, activebackground=LIGHT_BLUE, relief='flat', cursor='hand2').pack(side='left', padx=(8,0))
     tk.Button(boutons, text=t("close"), command=fenetre.destroy, bg=BG, fg=TEXT, relief="flat", cursor="hand2").pack(side="right")
 
 def ouvrir_parametres():
@@ -6096,13 +6126,13 @@ def ouvrir_parametres():
     fenetre.transient(root)
     fenetre.grab_set()
 
-    tk.Label(
-        contenu,
-        text=t("settings_header"),
-        font=("Segoe UI", 16, "bold"),
-        fg=TEXT,
-        bg=CARD
-    ).pack(anchor="w", padx=20, pady=(18, 8))
+    from ui_palette import draw_settings_icon
+    settings_heading = tk.Frame(contenu, bg=CARD)
+    settings_heading.pack(fill='x',padx=20,pady=(18,8))
+    draw_settings_icon(settings_heading, {'BG': CARD, 'TEXT': TEXT})
+    tk.Label(settings_heading,text=t('settings_header').lstrip('⚙️ '),font=('Segoe UI',16,'bold'),
+             fg=TEXT,bg=CARD).pack(side='left',padx=(8,0))
+
 
     import meteo_nappes
     import home_assistant_ui
@@ -6597,6 +6627,10 @@ def ouvrir_parametres():
     tk.Button(boutons, text=t("save"), command=enregistrer, bg=LIGHT_GREEN, fg=TEXT, activebackground=LIGHT_GREEN, relief="flat", cursor="hand2").pack(side="right")
     tk.Button(boutons, text=t("cancel"), command=fenetre.destroy, bg=BG, fg=TEXT, relief="flat", cursor="hand2").pack(side="left")
 
+    from ui_palette import polish_controls
+    polish_controls(fenetre, {'BG': BG, 'CARD': CARD, 'TEXT': TEXT, 'SECONDARY': SECONDARY,
+                             'BLUE': BLUE, 'LIGHT_BLUE': LIGHT_BLUE, 'GREEN': GREEN,
+                             'LIGHT_GREEN': LIGHT_GREEN, 'BORDER': BORDER})
     heure_entry.focus_set()
 
 
@@ -6604,13 +6638,13 @@ def ouvrir_parametres():
 # ACTIONS
 # ============================================================
 
-def ouvrir_ajout_plante():
+def ouvrir_ajout_plante(*, on_created=None, parent=None):
 
-    fenetre = tk.Toplevel(root)
+    fenetre = tk.Toplevel(parent or root)
     fenetre.title(t("add_plant_title"))
     fenetre.configure(bg=CARD)
     fenetre.resizable(False, False)
-    fenetre.transient(root)
+    fenetre.transient(parent or root)
     fenetre.grab_set()
 
     champs = {}
@@ -6809,7 +6843,7 @@ def ouvrir_ajout_plante():
             return
 
         try:
-            database.ajouter_plante(
+            nouvelle_plante_id = database.ajouter_plante(
                 nom,
                 espece,
                 emplacement.get(),
@@ -6827,6 +6861,8 @@ def ouvrir_ajout_plante():
         status_var.set(
             t("plant_added_status")
         )
+        if on_created is not None:
+            on_created(nouvelle_plante_id)
 
     boutons = tk.Frame(
         fenetre,
@@ -6865,17 +6901,23 @@ def ouvrir_ajout_plante():
     )
 
     champs["nom"].focus_set()
+    return fenetre
 
 def ouvrir_ajout_capteur():
+    from sensor_setup_ui import open_window
+    open_window(root, {key: globals()[key] for key in ('BG','CARD','TEXT','SECONDARY','BORDER','BLUE','LIGHT_BLUE','GREEN','LIGHT_GREEN','ORANGE','RED')},
+                on_bluetooth=_ouvrir_ajout_capteur_ble,
+                busy=lambda: netatmo_loading or str(sync_button['state']) == 'disabled')
+
+
+def _ouvrir_ajout_capteur_ble(candidate=None):
+    existing_id=(candidate or {}).get('registered_id')
     if netatmo_loading or str(sync_button['state']) == 'disabled':
         messagebox.showinfo(t("add_sensor_title"), t("wait_sync_before_sensor"), parent=root)
-        return
+        return False
     plantes = database.get_plantes()
     occupes = {c[3] for c in database.get_capteurs() if c[8]}
     disponibles = [p for p in plantes if p[0] not in occupes]
-    if not disponibles:
-        messagebox.showinfo(t("add_sensor_title"), t("need_plant_without_sensor"), parent=root)
-        return
     fenetre = tk.Toplevel(root)
     fenetre.title(t("add_sensor_title"))
     fenetre.configure(bg=CARD)
@@ -6890,14 +6932,36 @@ def ouvrir_ajout_capteur():
         champs.append(entree)
     tk.Label(fenetre, text=t("plant_to_link"), bg=CARD, fg=TEXT).pack(anchor='w', padx=20, pady=(12,3))
     choix = ttk.Combobox(fenetre, state='readonly', width=46,
-                          values=[f"{p[1]} (n° {p[0]})" for p in disponibles])
+                          values=[t('sensor_unassigned_choice')]+[f"{p[1]} (n° {p[0]})" for p in disponibles])
     choix.pack(padx=20, fill='x')
     choix.current(0)
+    def creer_plante():
+        def created(pid):
+            occupes = {c[3] for c in database.get_capteurs() if c[8]}
+            disponibles[:] = [p for p in database.get_plantes() if p[0] not in occupes]
+            choix.configure(values=[t('sensor_unassigned_choice')]+[f"{p[1]} (n° {p[0]})" for p in disponibles])
+            ids=[p[0] for p in disponibles]
+            choix.current(ids.index(pid)+1 if pid in ids else 0)
+        child=ouvrir_ajout_plante(on_created=created,parent=fenetre)
+        def restore_grab(event):
+            if event.widget is child and fenetre.winfo_exists():fenetre.grab_set()
+        child.bind('<Destroy>',restore_grab,add='+')
+    tk.Button(fenetre,text=t('sensor_create_plant'),command=creer_plante,
+              bg=CARD,fg=TEXT,activebackground=CARD,activeforeground=TEXT).pack(anchor='w',padx=20,pady=6)
+    tk.Label(fenetre,text=t('sensor_unassigned_help'),bg=CARD,fg=SECONDARY,
+             wraplength=390,justify='left').pack(fill='x',padx=20,pady=4)
     erreur = tk.StringVar()
     tk.Label(fenetre, textvariable=erreur, bg=CARD, fg=RED, wraplength=390).pack(padx=20, pady=8)
     def enregistrer():
         try:
-            ajout_capteur.ajouter(champs[0].get(), champs[1].get(), disponibles[choix.current()][0])
+            index=choix.current()
+            if index < 0:raise ValueError(t('plant_to_link'))
+            pid=disponibles[index-1][0] if index else None
+            sensor_name=champs[0].get()
+            if existing_id is not None:
+                ajout_capteur.associer_en_attente(existing_id,pid)
+            else:
+                ajout_capteur.ajouter(sensor_name, champs[1].get(), pid)
         except (ValueError, RuntimeError) as probleme:
             erreur.set(str(probleme))
             return
@@ -6907,10 +6971,21 @@ def ouvrir_ajout_capteur():
         fenetre.destroy()
         actualiser_interface()
         status_var.set(t("sensor_added_status"))
+        messagebox.showinfo(t('add_sensor_title'),t('sensor_registration_confirmed').format(
+            name=sensor_name,
+            plant=t('sensor_unassigned_choice') if pid is None else database.get_plante(pid)[1]),parent=root)
     tk.Button(fenetre, text=t("add"), command=enregistrer, bg=LIGHT_GREEN, fg=TEXT,
               activebackground=LIGHT_GREEN, activeforeground=TEXT).pack(side='right', padx=20, pady=15)
     tk.Button(fenetre, text=t("cancel"), command=fenetre.destroy, bg=BG, fg=TEXT).pack(side='left', padx=20, pady=15)
+    if candidate:
+        champs[0].insert(0,candidate['name'])
+        champs[1].insert(0,candidate['address'])
+        if existing_id is not None:
+            for champ in champs:champ.configure(state='readonly')
+    from meteo_nappes import harmoniser
+    harmoniser(choix, {key: globals()[key] for key in ('BG','CARD','TEXT','SECONDARY','BORDER','BLUE','LIGHT_BLUE','GREEN','LIGHT_GREEN','ORANGE','RED')})
     champs[0].focus_set()
+    return True
 
 
 def _date_locale_depuis_mesure(valeur):
@@ -7112,6 +7187,8 @@ def generer_texte_analyse_plante(plante_id):
     mesures = sorted(mesures, key=lambda item: item[1] or "")
     dernier_arrosage = database.get_dernier_arrosage(plante_id)
     arrosages = database.get_arrosages_plante(plante_id, limite=10)
+    sessions = database.get_sessions_arrosage_plante(plante_id, limite=50)
+    derniere_session = sessions[0] if sessions else None
 
     lignes = []
     details = []
@@ -7128,7 +7205,11 @@ def generer_texte_analyse_plante(plante_id):
         lignes.append(t('interface_text_7013'))
     lignes.append("")
 
-    if dernier_arrosage:
+    if dernier_arrosage and derniere_session and derniere_session.get('fractionnee'):
+        lignes.append(t('last_watering_session'))
+        lignes.append(f"- {formater_date(date_debut_session_iso(derniere_session))} : {formater_session_arrosage(derniere_session)}.")
+        lignes.append("")
+    elif dernier_arrosage:
         quantite = dernier_arrosage[3]
         quantite_txt = f"{quantite:g} ml" if quantite is not None else t("quantity_not_specified")
         type_eau = dernier_arrosage[8] if len(dernier_arrosage) > 8 else None
@@ -7176,7 +7257,14 @@ def generer_texte_analyse_plante(plante_id):
             lignes.append(texte)
         lignes.append("")
 
-    _ajouter_contexte_lumiere_export(lignes, mesures, evenements)
+    try:
+        from services.light_quality import mask_for_plant
+        mesures_export,light_excluded=mask_for_plant(database,plante_id,mesures)
+        if light_excluded:lignes.append(t('light_zero_export_excluded').format(count=len(light_excluded)))
+    except Exception:
+        mesures_export=[tuple(list(row[:4])+[None]+list(row[5:])) for row in mesures]
+        lignes.append(t('light_zero_policy_unavailable'))
+    _ajouter_contexte_lumiere_export(lignes, mesures_export, evenements)
 
     maintenant = datetime.now()
     for titre, debut in (
@@ -7184,10 +7272,11 @@ def generer_texte_analyse_plante(plante_id):
         (t('interface_text_7069'), maintenant - timedelta(days=2)),
         (t('interface_text_7070'), maintenant - timedelta(days=7)),
     ):
-        _ajouter_resume_export(lignes, titre, _resume_mesures_export(mesures, debut))
+        _ajouter_resume_export(lignes, titre, _resume_mesures_export(mesures_export, debut))
 
     if dernier_arrosage:
-        date_arrosage = _date_locale_depuis_mesure(dernier_arrosage[2])
+        debut_session = date_debut_session_iso(derniere_session) if derniere_session else dernier_arrosage[2]
+        date_arrosage = _date_locale_depuis_mesure(debut_session)
         if date_arrosage:
             _ajouter_resume_export(lignes, t('interface_text_7077'), _resume_mesures_export(mesures, date_arrosage))
             autour = []
@@ -7220,10 +7309,15 @@ def copier_analyse_plante(plante_id):
         texte = generer_texte_analyse_plante(plante_id)
     except Exception as erreur:
         status_var.set(t('interface_text_7111').format(v0=erreur))
-        return
-    root.clipboard_clear()
-    root.clipboard_append(texte)
+        return False
+    try:
+        root.clipboard_clear()
+        root.clipboard_append(texte)
+    except tk.TclError:
+        status_var.set(t('plant_summary_copy_failed'))
+        return False
     status_var.set(t('interface_text_7115'))
+    return True
 
 
 def afficher_message_analyse(plante_id):
@@ -7444,7 +7538,7 @@ def afficher_raccourcis_historique(plante_id):
                 cursor="hand2",
                 command=lambda pid=plante_historique[0]: (
                     fenetre.destroy(),
-                    ouvrir_historique(root, pid, synchroniser)
+                    historique_depuis_accueil(pid)
                 )
             ).pack(fill="x", pady=3)
     else:
@@ -7476,7 +7570,19 @@ def afficher_raccourcis_historique(plante_id):
 
 
 
+def historique_depuis_accueil(plante_id):
+    """Open plant navigation first; retain the existing fallback for filtered plants."""
+    ouvrir_vue_plantes()
+    if consulter_plante_integree(plante_id, "history"):
+        return
+    if plante_a_historique_mesures(plante_id):
+        ouvrir_historique(root, plante_id, synchroniser)
+    else:
+        afficher_raccourcis_historique(plante_id)
+
+
 def afficher_message_historique(plante_id):
+    if consulter_plante_integree(plante_id, "history"): return
     if plante_a_historique_mesures(plante_id):
         ouvrir_historique(root, plante_id, synchroniser)
     else:
@@ -7565,7 +7671,7 @@ def alerte_humidite_basse(capteur, dernier_arrosage, maintenant):
         sensor=capteur[1], value=f"{humidite:g}", date=formater_date(mesure[1]))
 
 
-def construire_alertes(plantes):
+def construire_alertes(plantes, *, inclure_globales=True):
     alertes = []
     capteurs_par_plante = capteurs_actifs_par_plante()
     capteurs_inconnus = capteurs_par_plante is None
@@ -7578,6 +7684,19 @@ def construire_alertes(plantes):
         plante_id = plante[0]
         nom = plante[1]
         capteurs = capteurs_par_plante.get(plante_id, [])
+
+        try:
+            from services.suivi_pompe import evaluate_profile
+            pompe=evaluate_profile(database,plante_id,maintenant)
+            if pompe['state'] in ('no_reaction','insufficient','schedule_unknown'):
+                detail=t('pump_status_'+pompe['state'])
+                if pompe.get('expected_at'):
+                    detail+=' '+t('pump_expected').format(date=pompe['expected_at'].strftime('%d/%m/%Y %H:%M'))
+                ajouter_alerte(alertes,'attention' if pompe['state']=='no_reaction' else 'info',
+                               t('pump_alert_title').format(plant=nom),detail)
+        except Exception:
+            # An optional pump check must not block any existing alert.
+            pass
 
         from services.suivi_arrosage_alertes import charger_contextes, dernier_signal_sante
         try:
@@ -7707,6 +7826,9 @@ def construire_alertes(plantes):
                     ajouter_alerte(alertes, "info", t('interface_text_7534').format(v0=nom), t('interface_text_7534_more').format(v0=delai_rappel_arrosage(date_rappel, maintenant), v1=formater_date(rappel[9]), v2=rappel_mail_texte(plante_id, date_rappel, maintenant)))
             except Exception:
                 pass
+
+    if not inclure_globales:
+        return trier_alertes(alertes)
 
     etat_meteo = etat_prevision(prevision_2h_data, maintenant)
     if etat_meteo in ("expired", "unknown"):
@@ -7943,7 +8065,7 @@ def afficher_centre_alertes(parent, plantes):
 
 def afficher_titre_section(parent, titre, detail=None):
     bloc = tk.Frame(parent, bg=BG)
-    bloc.pack(fill="x", padx=20, pady=(18, 6))
+    bloc.pack(fill="x", padx=20, pady=(10, 4))
 
     ligne = tk.Frame(bloc, bg=BG)
     ligne.pack(fill="x")
@@ -7971,7 +8093,7 @@ def afficher_titre_section(parent, titre, detail=None):
         bloc,
         bg=BORDER,
         height=1
-    ).pack(fill="x", pady=(6, 0))
+    ).pack(fill="x", pady=(4, 0))
 
 
 
@@ -7993,7 +8115,7 @@ def actualiser_interface():
             t('interface_text_7790'),
             t('interface_text_7791')
         )
-        netatmo_frame.pack(fill="x", padx=20, pady=(4, 15))
+        netatmo_frame.pack(fill="x", padx=20, pady=(4, 8))
         afficher_netatmo()
 
     afficher_titre_section(
@@ -8011,9 +8133,39 @@ def actualiser_interface():
         t('interface_text_7805'),
         t('interface_text_7806')
     )
-    suivi_raspberry.card(content_frame, globals())
+    system_row=tk.Frame(content_frame,bg=BG)
+    system_row.pack(fill='x',padx=20,pady=(0,8))
+    system_row._home_system_row=True
+    holders=[tk.Frame(system_row,bg=BG) for _ in range(2)]
+    suivi_raspberry.card(holders[0],globals())
     from home_assistant_summary import card as carte_capteurs_home_assistant
-    carte_capteurs_home_assistant(content_frame,{key:globals()[key] for key in (*meteo_nappes.PALETTE,'GREEN','SECONDARY')})
+    carte_capteurs_home_assistant(holders[1],{key:globals()[key] for key in (*meteo_nappes.PALETTE,'GREEN','SECONDARY')})
+    for holder in holders:
+        for card in holder.winfo_children():
+            card.pack_configure(padx=0,pady=0)
+            def wrap(event,card=card,previous_width=[None]):
+                if previous_width[0]==event.width:return
+                previous_width[0]=event.width
+                for child in card.winfo_children():
+                    if isinstance(child,tk.Label):
+                        length=max(160,event.width-26)
+                        if int(child.cget('wraplength'))!=length:child.configure(wraplength=length)
+            card.bind('<Configure>',wrap,add='+')
+    from ui_action_flow import reflow_actions
+    for card in holders[0].winfo_children():
+        for child in card.winfo_children():
+            if isinstance(child,tk.Frame) and child.winfo_children():reflow_actions(child)
+    previous_columns=[None]
+    def arrange_system(event=None):
+        columns=2 if system_row.winfo_width()>=1100 else 1
+        if previous_columns[0]==columns:return
+        previous_columns[0]=columns
+        for index,holder in enumerate(holders):
+            holder.grid(row=index//columns,column=index%columns,sticky='new',padx=(0,10 if columns==2 and index==0 else 0),pady=(0,8 if columns==1 and index==0 else 0))
+        system_row.columnconfigure(0,weight=1,uniform='system')
+        system_row.columnconfigure(1,weight=1 if columns==2 else 0,uniform='system' if columns==2 else '')
+    system_row.bind('<Configure>',arrange_system)
+    system_row.after_idle(arrange_system)
 
     if not plantes:
 
@@ -8096,85 +8248,41 @@ def actualiser_interface():
             t('interface_text_7790'),
             t('interface_text_7791')
         )
-        netatmo_frame.pack(fill="x", padx=20, pady=(4, 15))
+        netatmo_frame.pack(fill="x", padx=20, pady=(4, 8))
         afficher_netatmo()
 
 
 def ouvrir_vue_plantes():
-    fenetre = tk.Toplevel(root)
-    fenetre.title(t("plants_view_title"))
-    largeur = min(1040, max(860, fenetre.winfo_screenwidth() - 120))
-    hauteur = min(760, max(620, fenetre.winfo_screenheight() - 140))
-    fenetre.geometry(f"{largeur}x{hauteur}+60+45")
-    fenetre.minsize(820, 560)
-    fenetre.configure(bg=BG)
+    from plant_workspace import Workspace
+    current = getattr(root, '_plant_workspace', None)
+    if current is not None and current.winfo_exists():
+        current.focus_set()
+        return
+    canvas.pack_forget()
+    scrollbar.pack_forget()
+    def retour():
+        workspace = getattr(root, '_plant_workspace', None)
+        if workspace is not None and workspace.winfo_exists():
+            if not workspace.can_leave(): return
+            root._plant_navigation_context = workspace.snapshot()
+            workspace.destroy()
+        root._plant_workspace = None
+        scrollbar.pack(side='right', fill='y')
+        canvas.pack(side='left', fill='both', expand=True)
+        actualiser_interface()
+    workspace = Workspace(main_scroll_container, globals(), retour, state=getattr(root, "_plant_navigation_context", None))
+    root._plant_workspace = workspace
+    workspace.pack(fill='both', expand=True)
 
-    entete = tk.Frame(fenetre, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
-    entete.pack(fill="x")
-    tk.Label(entete, text=t("plants"), font=("Segoe UI", 18, "bold"), fg=GREEN, bg=CARD).pack(side="left", padx=18, pady=14)
-    tk.Button(entete, text=t("refresh_plain"), command=lambda: remplir(), bg=BG, fg=TEXT, relief="flat", cursor="hand2").pack(side="right", padx=(0, 18), pady=12)
 
-    conteneur = tk.Frame(fenetre, bg=BG)
-    conteneur.pack(fill="both", expand=True)
-    zone_canvas = tk.Canvas(conteneur, bg=BG, highlightthickness=0)
-    barre = tk.Scrollbar(conteneur, orient="vertical", command=zone_canvas.yview)
-    zone_canvas.configure(yscrollcommand=barre.set)
-    barre.pack(side="right", fill="y")
-    zone_canvas.pack(side="left", fill="both", expand=True)
-
-    interieur = tk.Frame(zone_canvas, bg=BG)
-    fenetre_canvas = zone_canvas.create_window((0, 0), window=interieur, anchor="nw")
-
-    def ajuster_scroll(_event=None):
-        zone_canvas.configure(scrollregion=zone_canvas.bbox("all"))
-
-    def ajuster_largeur(event):
-        zone_canvas.itemconfig(fenetre_canvas, width=event.width)
-
-    interieur.bind("<Configure>", ajuster_scroll)
-    zone_canvas.bind("<Configure>", ajuster_largeur)
-
-    def defiler(event):
-        if zone_canvas.yview() == (0.0, 1.0):
-            return
-        if getattr(event, "num", None) == 4:
-            zone_canvas.yview_scroll(-3, "units")
-        elif getattr(event, "num", None) == 5:
-            zone_canvas.yview_scroll(3, "units")
-        elif event.delta:
-            zone_canvas.yview_scroll(-int(event.delta / 120) * 3, "units")
-
-    fenetre.bind("<MouseWheel>", defiler)
-    fenetre.bind("<Button-4>", defiler)
-    fenetre.bind("<Button-5>", defiler)
-
-    def remplir():
-        for widget in interieur.winfo_children():
-            widget.destroy()
-        plantes = database.get_plantes()
-        plantes_filtrees = [plante for plante in plantes if plante_passe_filtres(plante)]
-        afficher_titre_section(
-            interieur,
-            t('interface_text_7950'),
-            t('interface_text_7832').format(v0=len(plantes_filtrees), v1=len(plantes))
-        )
-        afficher_filtres_plantes(interieur, plantes, plantes_filtrees, remplir)
-        if not plantes_filtrees:
-            tk.Label(
-                interieur,
-                text=t("no_plant_filters"),
-                font=("Segoe UI", 11, "bold"),
-                fg=SECONDARY,
-                bg=BG
-            ).pack(pady=25)
-            return
-        for plante in plantes_filtrees:
-            if vue_compacte_plantes_active():
-                creer_carte_plante_compacte(interieur, plante)
-            else:
-                creer_carte_plante(interieur, plante)
-
-    remplir()
+def consulter_plante_integree(plante_id, vue):
+    workspace = getattr(root, '_plant_workspace', None)
+    if workspace is None or not workspace.winfo_exists(): return False
+    if not workspace.can_leave(): return True
+    if plante_id not in workspace.selection.ids: return False
+    workspace.selection.current = plante_id
+    workspace.show(vue)
+    return True
 
 
 # ============================================================
@@ -8331,6 +8439,8 @@ settings_button = tk.Button(
     relief="flat",
     cursor="hand2"
 )
+from ui_palette import apply_settings_button
+apply_settings_button(settings_button,t('settings'),{'TEXT': TEXT})
 settings_button.pack(side="left", padx=(0, 8))
 
 auto_sync_label = tk.Label(
@@ -8372,7 +8482,7 @@ about_button = tk.Button(
     relief="flat",
     cursor="hand2"
 )
-about_button.pack(side="right", padx=(8, 0))
+# Accessible from the More menu; retained for existing command references.
 
 health_button = tk.Button(
     toolbar,
@@ -8386,7 +8496,7 @@ health_button = tk.Button(
     relief="flat",
     cursor="hand2"
 )
-health_button.pack(side="right", padx=(8, 0))
+# Accessible from the More menu; retained for existing command references.
 maintenance_button = tk.Button(
     toolbar,
     text=t("maintenance"),
@@ -8399,7 +8509,16 @@ maintenance_button = tk.Button(
     relief="flat",
     cursor="hand2"
 )
-maintenance_button.pack(side="right", padx=(8, 0))
+# Accessible from the More menu; retained for existing command references.
+
+
+from home_toolbar import more_button, arrange
+more_button_home = more_button(toolbar,
+    [(t('health'), health_button.invoke), (t('maintenance'), maintenance_button.invoke),
+     (t('about'), about_button.invoke)], t('toolbar_more'),
+    {'CARD':CARD,'TEXT':TEXT,'LIGHT_GREEN':LIGHT_GREEN,'LIGHT_BLUE':LIGHT_BLUE})
+arrange(toolbar,[sync_button, plants_view_button, add_plant_button, add_sensor_button,
+                 settings_button, refresh_button, theme_button, more_button_home], auto_sync_label)
 
 
 def actualiser_textes_interface():
@@ -8407,11 +8526,15 @@ def actualiser_textes_interface():
     add_plant_button.config(text=t("add_plant"))
     add_sensor_button.config(text=t("add_sensor"))
     plants_view_button.config(text=t("plants"))
-    settings_button.config(text=t("settings"))
+    from ui_palette import apply_settings_button
+    apply_settings_button(settings_button,t('settings'),{'TEXT': TEXT})
     about_button.config(text=t("about"))
     health_button.config(text=t("health"))
     maintenance_button.config(text=t("maintenance"))
     theme_button.config(text=t("light_mode") if theme_sombre_actif else t("dark_mode"))
+    more_button_home.update_more(t('toolbar_more'),[t('health'),t('maintenance'),t('about')],
+                                {'CARD':CARD,'TEXT':TEXT,'LIGHT_GREEN':LIGHT_GREEN,'LIGHT_BLUE':LIGHT_BLUE})
+    toolbar.refresh_toolbar()
 
 
 # ============================================================
@@ -8677,6 +8800,29 @@ tk.Label(
 # DÉMARRAGE
 # ============================================================
 
+def restaurer_fenetre_demarrage():
+    import support_diagnostic
+    """Map the requested main window after Tk has initialized its window manager."""
+    diagnostic={'pid':os.getpid(),'time':datetime.now().isoformat(timespec='seconds')}
+    try:
+        root.deiconify()
+        width,height=root.winfo_width(),root.winfo_height()
+        x,y=root.winfo_x(),root.winfo_y()
+        if x+width<40 or y+height<40 or x>root.winfo_screenwidth()-40 or y>root.winfo_screenheight()-40:
+            root.geometry('+40+40')
+        root.lift()
+        diagnostic.update(state=root.state(),viewable=bool(root.winfo_viewable()),geometry=root.geometry())
+        support_diagnostic.emit('ui_ready', 'ui')
+    except tk.TclError:
+        diagnostic['code']='window_unavailable'
+    try:
+        DATA_DIR.mkdir(parents=True,exist_ok=True)
+        (DATA_DIR/'window-startup-status.json').write_text(json.dumps(diagnostic),encoding='utf-8')
+    except OSError:
+        pass
+
+root.after(100,restaurer_fenetre_demarrage)
+
 netatmo_data = meteo_etat.sources['privees']['data']
 netatmo_public_data = meteo_etat.sources['publiques']['data']
 actualiser_statut_meteo()
@@ -8690,6 +8836,7 @@ actualiser_interface()
 if os.environ.get("BOTANEO_DEMO") != "1":
     root.after(1000, suivi_raspberry.start)
     root.after(500, actualiser_netatmo_seul)
+    root.after(60*60*1000, programmer_historique_netatmo)
     root.after(5000, verifier_sync_auto)
 root.after(3000, verifier_update_au_demarrage)
 

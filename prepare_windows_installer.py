@@ -1,6 +1,7 @@
 """Build an unsigned preview EXE from explicitly checked public sources."""
 import argparse
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,6 +30,8 @@ def build(compiler,output,additional=(),smoke=False):
         raise RuntimeError('Installer script contains a sensitive value')
     version=(ROOT/'VERSION').read_text(encoding='utf-8-sig').strip()
     output.mkdir(parents=True,exist_ok=True)
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?',version):
+        raise ValueError('Invalid installer version')
     name='Gruterra-Setup-'+version+'-candidate'+('-smoke' if smoke else '')
     with tempfile.TemporaryDirectory(prefix='gruterra installer build ') as directory:
         temp=Path(directory);payload=temp/'payload';payload.mkdir()

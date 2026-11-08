@@ -12,6 +12,7 @@ Cette version améliore les synchronisations, le suivi après arrosage, l’hist
 
 **Partage communautaire désactivé.** Les changements de `main` peuvent être plus récents que les fichiers téléchargés ; chaque téléchargement correspond à sa version publiée.
 
+> **Préversion 0.1.8-dev :** [consulter la version de développement](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev). L'application Windows a été testée localement ; le nouvel installateur sur une VM vierge et certains parcours restent à valider. L'installation et la restauration Raspberry sont en cours de validation ; le prototype ESP32 est expérimental. [Détails et limites](docs/ETAT_VERSION_0.1.8_DEV.md).
 
 English entry point: [README_EN.md](README_EN.md) · Demo guide: [GUIDE_DEMO_EN.md](GUIDE_DEMO_EN.md)
 
@@ -439,11 +440,15 @@ Une information facultative sur les futures contributions est disponible au prem
 Les nouvelles identités de contribution préparées sur main utilisent Ed25519. La sauvegarde séparée de la clé est chiffrée par mot de passe ; sa restauration vérifie l’identité. Les anciennes clés restent conservées en attendant une migration explicite. Le fichier local de fonctionnement et les ZIP complets restent privés, ces ZIP ne sont pas chiffrés. Aucun partage réseau n’est activé.
 
 
-### Centre d’alertes — préparation locale
+### Centre d’alertes
 
-Les corrections en préparation distinguent les données non vérifiées des mesures récentes, donnent priorité aux alertes importantes et permettent de déplier la liste complète. Les prévisions expirées ne sont plus utilisées comme météo à venir. Voir le [guide du centre d’alertes](docs/HISTORIQUE_ECLAIRAGE_INTERFACE.md#centre-alertes). Ces changements ne constituent pas encore une nouvelle version téléchargeable.
+Le code actuel distingue les données non vérifiées des mesures récentes, donnent priorité aux alertes importantes et permettent de déplier la liste complète. Les prévisions expirées ne sont plus utilisées comme météo à venir. Voir le [guide du centre d’alertes](docs/HISTORIQUE_ECLAIRAGE_INTERFACE.md#centre-alertes). Ces changements ne constituent pas encore une nouvelle version téléchargeable.
 
 
-### Récupération d’une mise à jour interrompue — préparation locale
+### Récupération d’une mise à jour interrompue
 
-Le mécanisme en préparation conserve un journal et une sauvegarde vérifiée. Les nouveaux lanceurs peuvent restaurer le programme précédent avant ouverture après un arrêt forcé, ou bloquer le lancement si la récupération est impossible. Voir le [guide de récupération](docs/RECUPERATION_MISE_A_JOUR.md). Les essais sur processus arrêtés ne constituent pas une validation de coupure électrique matérielle ; ce changement n’est pas encore publié.
+Le mécanisme actuel conserve un journal et une sauvegarde vérifiée. Les nouveaux lanceurs peuvent restaurer le programme précédent avant ouverture après un arrêt forcé, ou bloquer le lancement si la récupération est impossible. Voir le [guide de récupération](docs/RECUPERATION_MISE_A_JOUR.md). Les essais sur processus arrêtés ne constituent pas une validation de coupure électrique matérielle ; vérifier le contenu de la version téléchargée avant de s’appuyer sur ces fonctions.
+
+## Guides du développement local
+
+[Ajouter un capteur](docs/AJOUT_CAPTEUR_BLUETOOTH.md) · [Journal photo](docs/JOURNAL_PHOTO.md) · [Assistance](docs/SUPPORT_UTILISATEUR.md) · [Diagnostic local et limites](docs/DIAGNOSTIC_SUPPORT_PLAN.md). Ces guides décrivent le développement local ; toutes les fonctions ne sont pas encore dans le téléchargement publié.

@@ -155,6 +155,9 @@ def creer_base_demo(force: bool = True) -> Path:
         executer(conn, "INSERT INTO capteurs (nom, adresse_ble, plante_id, actif, date_fin) VALUES (?, ?, ?, ?, ?)", (
             "Ancien capteur Démo", "AA:BB:CC:DD:EE:99", pothos, 0, (datetime.now() - timedelta(days=12)).isoformat(timespec="seconds")
         ))
+        executer(conn, "INSERT INTO capteurs (nom, adresse_ble, plante_id, actif, date_fin) VALUES (?, ?, ?, ?, ?)", (
+            "Capteur sans plante Démo", "AA:BB:CC:DD:EE:98", None, 1, None
+        ))
 
         now = datetime.now().replace(minute=0, second=0, microsecond=0)
         debut_historique = now - timedelta(days=10)

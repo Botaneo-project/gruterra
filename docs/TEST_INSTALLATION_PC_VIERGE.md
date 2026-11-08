@@ -1,5 +1,16 @@
 # Essai Windows : installation automatique de Python
 
+## Résultat confirmé en VM — 30/10/2026
+
+L’utilisateur a testé `Gruterra-Setup-0.1.8-dev-preview.exe` sur une VM Hyper-V Windows installée depuis une image Microsoft en anglais, sans Python préinstallé ni mises à jour supplémentaires déclarées. Il a observé l’étape d’installation de Python et confirme que l’installation s’est terminée et que la démo s’ouvre. Une capture montre la Crassula démo et son historique. Quelques différences de rendu graphique restent à examiner ; les pilotes et la version exacte de Windows ne sont pas confirmés.
+
+Ce résultat concerne uniquement cette candidate locale ancienne et non signée : elle ne comprend pas les dernières corrections. Il ne valide pas la prochaine candidate, la mise à jour depuis une version précédente, les pilotes matériels, ni toutes les configurations Windows. Conserver le test du nouvel installateur avant publication.
+
+
+## Statut au 26/10/2026
+
+État historique du 26/10 : l’essai sans Python était alors en attente ; voir le résultat VM du 30/10 ci-dessus. Le précédent essai utilisateur a confirmé installation et ouverture de la démo sur un PC possédant Python. La candidate locale du 24/10 est dépassée par les correctifs suivants : attendre sa reconstruction pour appliquer ce protocole. [Installateur actuel](INSTALLATEUR_EXE_TEST.md).
+
 Ce lot est un correctif de test local, pas une nouvelle release Gruterra.
 
 ## Sur le PC de test

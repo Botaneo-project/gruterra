@@ -115,7 +115,8 @@ def historique(station):
     return normaliser(resultat['data'])
 
 
-PALETTE = dict(BG='#F2F6F1', CARD='#FBFDF9', TEXT='#223228', BLUE='#3F6F99', LIGHT_BLUE='#E4EEF7', BORDER='#D6E2D8')
+from ui_palette import THEME_CLAIR
+PALETTE = dict(THEME_CLAIR)
 
 
 def harmoniser(widget, palette):
@@ -129,8 +130,23 @@ def harmoniser(widget, palette):
         prefix='Gruterra'+palette['BG'].lstrip('#')
         if isinstance(widget,ttk.Treeview):
             name=prefix+'.Treeview'
+            field=prefix+'.Treeview.field'
+            if field not in style.element_names():
+                style.element_create(field,'from','clam','Treeview.field')
+            style.layout(name,[(field,{'sticky':'nswe','children':[
+                ('Treeview.padding',{'sticky':'nswe','children':[
+                    ('Treeview.treearea',{'sticky':'nswe'})]})]})])
             style.configure(name,background=palette['CARD'],fieldbackground=palette['CARD'],foreground=palette['TEXT'])
+            cell=prefix+'.Treeheading.cell'
+            border=prefix+'.Treeheading.border'
+            for element,origin in ((cell,'Treeheading.cell'),(border,'Treeheading.border')):
+                if element not in style.element_names():style.element_create(element,'from','clam',origin)
+            style.layout(name+'.Heading',[(cell,{'sticky':'nswe'}),(border,{'sticky':'nswe','children':[
+                ('Treeheading.padding',{'sticky':'nswe','children':[
+                    ('Treeheading.image',{'side':'right','sticky':''}),('Treeheading.text',{'sticky':'we'})]})]})])
             style.configure(name+'.Heading',background=palette['BG'],foreground=palette['TEXT'])
+            style.map(name+'.Heading',background=[('active',palette['LIGHT_BLUE'])])
+            style.map(name+'.Heading',foreground=[('active',palette['TEXT']),('!disabled',palette['TEXT'])])
             style.map(name,background=[('selected',palette['LIGHT_BLUE'])],foreground=[('selected',palette['BLUE'])])
             widget.configure(style=name)
         elif isinstance(widget,ttk.Combobox):
@@ -156,7 +172,7 @@ def harmoniser(widget, palette):
         if isinstance(widget, (tk.Checkbutton,tk.Radiobutton)):
             widget.configure(selectcolor=palette['CARD'], activebackground=palette['BG'], activeforeground=palette['TEXT'])
     elif isinstance(widget, tk.Button):
-        widget.configure(bg=palette['LIGHT_BLUE'], fg=palette['BLUE'], activebackground=palette['CARD'], activeforeground=palette['TEXT'])
+        widget.configure(bg=palette['LIGHT_BLUE'], fg=palette['BLUE'], activebackground=palette['CARD'], activeforeground=palette['TEXT'], relief='flat', borderwidth=0, padx=6, pady=3, highlightthickness=1, highlightbackground=palette['BORDER'], highlightcolor=palette['BLUE'])
     elif isinstance(widget, tk.Entry):
         widget.configure(bg=palette['CARD'], fg=palette['TEXT'], insertbackground=palette['TEXT'])
     for child in widget.winfo_children():

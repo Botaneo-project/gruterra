@@ -111,6 +111,19 @@ gruterra-cle-privee*.json
 # Private home network access notes
 docs/ACCES_LOCAL_RASPBERRY.md
 
+# Structured local diagnostics, including custom data folders
+**/diagnostics/
+Diagnostic_Gruterra.exe
+
+# Exemples publics de services, sans configuration ni secrets.
+!raspberry/backup_remote_templates/
+!raspberry/backup_remote_templates/*.service
+!raspberry/backup_remote_templates/*.timer
+
+# Modules publics de suivi des sauvegardes Raspberry.
+!_app/raspberry_backup_status.py
+!_app/raspberry_backup_status_ui.py
+
 # Local candidate validation helpers
 .test-temp/
 run_isolated_tests.py

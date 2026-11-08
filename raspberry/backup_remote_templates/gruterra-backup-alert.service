@@ -1,0 +1,12 @@
+[Unit]
+Description=Gruterra notification echec sauvegarde
+StartLimitIntervalSec=21600
+StartLimitBurst=1
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+Environment=GRUTERRA_BACKUP_MAIL_CONFIG=%h/botaneo/config/backup-mail.json
+Environment=GRUTERRA_SMTP_CREDENTIAL=%h/botaneo/config/backup-smtp.cred
+ExecStart=/usr/bin/python3 %h/botaneo/collector/notify_backup_failure.py

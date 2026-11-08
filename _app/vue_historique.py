@@ -630,21 +630,23 @@ def resume_moyennes_jour(mesures, jour, arrosages=None):
     return "\n".join(lignes)
 
 
-def decouper_releves(points, intervalle_max=timedelta(hours=2)):
+def decouper_releves(points, intervalle_max=timedelta(hours=2), interruptions=()):
     """Separate visual segments; a gap does not prove missing expected readings."""
     segments = []
     for point in points:
-        if not segments or point[0] - segments[-1][-1][0] > intervalle_max:
+        if not segments or point[0] - segments[-1][-1][0] > intervalle_max or any(segments[-1][-1][0] < d < point[0] for d in interruptions):
             segments.append([])
         segments[-1].append(point)
     return segments
 
 
-def ouvrir_historique(parent, plante_id, action_synchroniser=None):
-    couleurs = theme_actuel()
+def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None, navigation_state=None, on_close=None, on_lighting=None, overview=False, palette=None, database_view=None, test_mode=False):
+    database = database_view if database_view is not None else __import__('database')
+    from ui_palette import graph_palette
+    couleurs = graph_palette(palette or getattr(parent._root(),"_gruterra_palette",None) or theme_actuel())
     plante = database.get_plante(plante_id)
 
-    fenetre = tk.Toplevel(parent)
+    fenetre = host if host is not None else tk.Toplevel(parent)
     fenetre.title(vh_t("history_window_title").format(plant=(plante[1] if plante else vh_t("plant_missing"))))
     largeur_fenetre = min(1080, max(900, fenetre.winfo_screenwidth() - 90))
     hauteur_fenetre = min(740, max(620, fenetre.winfo_screenheight() - 120))
@@ -662,13 +664,19 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
              font=("Segoe UI", 10)).pack(anchor="w", padx=24)
 
     from light_window_ui import open_window as open_lighting_window
-    ttk.Button(contenu, text=vh_t("lighting_title"), command=lambda: open_lighting_window(fenetre, plante_id)).pack(anchor="w", padx=24, pady=6)
+    if not test_mode:
+        ttk.Button(contenu, text=vh_t("lighting_title"), command=on_lighting or (lambda: open_lighting_window(fenetre, plante_id))).pack(anchor="w", padx=24, pady=6)
     barre = tk.Frame(contenu, bg=couleurs["BG"])
     barre.pack(fill="x", padx=24, pady=12)
 
-    periode = tk.StringVar(value=vh_t("period_all"))
-    serie = SerieLocaleVar(value="Lumière")
-    jour_selectionne = tk.StringVar(value="")
+    state = navigation_state if navigation_state is not None else {}
+    periode_keys = ("period_day", "period_24h", "period_7d", "period_all")
+    periode = tk.StringVar(value=vh_t(state.get('period', 'period_all')))
+    serie = SerieLocaleVar(value=state.get('series', "Lumière"))
+    jour_selectionne = tk.StringVar(value=state.get('day', ''))
+    def remember(*args):
+        state.update(period=next((key for key in periode_keys if vh_t(key)==periode.get()), 'period_all'), series=serie.get(), day=jour_selectionne.get())
+    for variable in (periode, serie, jour_selectionne): variable.trace_add('write', remember)
     bilan = tk.StringVar()
     tri_table = {"colonne": None}
     jours_par_libelle = {}
@@ -690,11 +698,40 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
     if action_synchroniser:
         ttk.Button(barre, text=vh_t("resync"), command=action_synchroniser).grid(
             row=0, column=3, sticky="w", padx=(4, 0))
+    # Explicit, per-sensor opt-in. A real zero remains valid by default.
+    try:
+        from contextlib import closing
+        from services.light_quality import configured_sensors, set_policy
+        sensor_options=[c for c in database.get_capteurs() if c[3]==plante_id and c[8]]
+        if len(sensor_options)==1:
+            chosen_sensor=sensor_options[0]
+            with closing(database.get_connection()) as connection:
+                active_policy=chosen_sensor[0] in configured_sensors(connection,plante_id)
+            light_zero_option=tk.BooleanVar(value=active_policy)
+            light_policy_message=tk.StringVar(value='')
+            policy_row=tk.Frame(contenu,bg=couleurs['BG']);policy_row.pack(fill='x',padx=24,pady=(0,4))
+            def change_light_policy():
+                try:
+                    with closing(database.get_connection()) as connection:
+                        set_policy(connection,plante_id,chosen_sensor[0],bool(light_zero_option.get()))
+                    light_policy_message.set(vh_t('light_zero_saved'))
+                    actualiser()
+                except Exception:
+                    light_zero_option.set(not light_zero_option.get());light_policy_message.set(vh_t('light_zero_failed'))
+            tk.Checkbutton(policy_row,text=vh_t('light_zero_option').format(sensor=chosen_sensor[1]),variable=light_zero_option,
+                command=change_light_policy,bg=couleurs['BG'],fg=couleurs['TEXT'],activebackground=couleurs['BG'],
+                activeforeground=couleurs['TEXT'],selectcolor=couleurs['CARD']).pack(anchor='w')
+            tk.Label(policy_row,text=vh_t('light_zero_policy_help'),bg=couleurs['BG'],fg=couleurs['SECONDARY'],anchor='w',justify='left',wraplength=760).pack(fill='x')
+            tk.Label(policy_row,textvariable=light_policy_message,bg=couleurs['BG'],fg=couleurs['TEXT']).pack(anchor='w')
+    except Exception:
+        # No sensor or optional policy unavailable: retain normal history.
+        pass
     tk.Label(contenu, textvariable=bilan, bg=couleurs["BG"], fg=couleurs["TEXT"],
              anchor="w", justify="left").pack(fill="x", padx=24, pady=(0, 6))
     fraicheur = tk.StringVar()
-    tk.Label(contenu, textvariable=fraicheur, bg=couleurs["BG"], fg=couleurs["SECONDARY"],
-             anchor="w", justify="left").pack(fill="x", padx=24, pady=(0, 8))
+    freshness_label = tk.Label(contenu, textvariable=fraicheur, bg=couleurs["BG"], fg=couleurs["SECONDARY"],
+             anchor="w", justify="left")
+    freshness_label.pack(fill="x", padx=24, pady=(0, 8))
 
     resume_frame = tk.Frame(contenu, bg=couleurs["CARD"],
                             highlightbackground=couleurs["BORDER"],
@@ -721,6 +758,13 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
                  fg=couleurs["TEXT"], font=("Segoe UI", 14, "bold")).pack()
         tk.Label(bloc, text=titre, bg=couleurs["CARD"],
                  fg=couleurs["SECONDARY"], font=("Segoe UI", 8)).pack()
+
+    schedule_value=tk.StringVar()
+    schedule_card=tk.Frame(resume_frame,bg=couleurs['CARD'])
+    schedule_card.grid(row=1,column=0,columnspan=5,sticky='ew',padx=8,pady=5)
+    schedule_label=tk.Label(schedule_card,textvariable=schedule_value,bg=couleurs['CARD'],fg=couleurs['TEXT'],justify='left',anchor='w')
+    schedule_label.pack(fill='x')
+    schedule_label.bind('<Configure>',lambda event:schedule_label.configure(wraplength=max(160,event.width-12)))
 
     jour_resume_var = tk.StringVar(value=vh_t("history_day_help"))
     jour_resume_label = tk.Label(
@@ -823,6 +867,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
     arrosages_courants = []
     expositions_courantes = []
     points_graphique_courants = []
+    light_breaks = []
     repere_graphique = {"index": None}
     bilan_jour_courant = {"texte": "", "jour": ""}
 
@@ -1131,7 +1176,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
             aide_graphique = vh_t("history_light_graph_help")
         else:
             aide_graphique = vh_t("history_graph_help")
-        segments = decouper_releves(points)
+        segments = decouper_releves(points, interruptions=light_breaks if serie.get()=="Lumière" else ())
         if len(segments) > 1:
             aide_graphique += " · " + vh_t("history_graph_gap_help")
         aide_id = canvas.create_text(
@@ -1834,6 +1879,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
         fenetre.clipboard_clear()
         fenetre.clipboard_append("\n".join(lignes).strip())
         bilan.set(vh_t('vue_historique_text_1681').format(v0=bilan.get()))
+        copy_hint.set(vh_t("history_copy_done").format(day=jour_selectionne.get()))
 
 
     def copier_resume_historique():
@@ -1876,7 +1922,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
 
 
     def actualiser(event=None):
-        nonlocal points, mesures_courantes, arrosages_courants, expositions_courantes, jours_par_libelle
+        nonlocal points, mesures_courantes, arrosages_courants, expositions_courantes, jours_par_libelle, light_breaks
 
         selection_date = None
         index_selection = repere_graphique.get("index")
@@ -1891,6 +1937,14 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
             fraicheur.set(vh_t("history_refresh_failed"))
             return
 
+        from contextlib import closing
+        from services.light_quality import configured_sensors, mask_light
+        light_policy_unavailable=False
+        try:
+            with closing(database.get_connection()) as connection:
+                light_sensor_ids=configured_sensors(connection,plante_id)
+        except Exception:
+            light_sensor_ids=set();light_policy_unavailable=True
         try:
             arrosages = database.get_arrosages_plante(plante_id, limite=200)
         except Exception:
@@ -1912,7 +1966,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
         choix_jour.configure(values=libelles_jours)
 
         if periode.get() == vh_t("period_day"):
-            if libelles_jours and jour_selectionne.get() not in jours_par_libelle:
+            if libelles_jours and (not jour_selectionne.get() or (host is None and jour_selectionne.get() not in jours_par_libelle)):
                 jour_selectionne.set(libelles_jours[0])
             if not jour_resume_label.winfo_ismapped():
                 jour_resume_label.pack(fill="x", padx=24, pady=(0, 8), ipady=8, before=qualite_label)
@@ -1922,8 +1976,10 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
                 mesures = filtrer_mesures_jour(mesures, jour)
                 arrosages = filtrer_arrosages_jour(arrosages, jour)
                 expositions = filtrer_expositions_jour(expositions, jour)
-                texte_jour = resume_moyennes_jour(mesures, jour, arrosages)
-                texte_exposition_jour = resume_expositions_jour(mesures, expositions)
+                light_masked,_=mask_light(mesures,light_sensor_ids)
+                if light_policy_unavailable:light_masked=[tuple(list(row[:4])+[None]+list(row[5:])) for row in mesures]
+                texte_jour = resume_moyennes_jour(light_masked, jour, arrosages)
+                texte_exposition_jour = resume_expositions_jour(light_masked, expositions)
                 jour_resume_var.set(texte_jour)
                 bilan_jour_courant["texte"] = texte_jour
                 bilan_jour_courant["expositions"] = texte_exposition_jour
@@ -1981,6 +2037,13 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
             afficher_mesures_table(mesures_courantes)
 
         mesures_stats, mesures_suspectes_ids = filtrer_mesures_pour_serie(mesures, serie.get())
+        light_breaks=[]
+        if serie.get()=='Lumière':
+            from services.light_quality import split_light
+            mesures_stats,light_suspects=split_light(mesures_stats,light_sensor_ids)
+            if light_policy_unavailable:mesures_stats=[]
+            mesures_suspectes_ids={row[0] for row in light_suspects}
+            light_breaks=[d for row in light_suspects if (d:=vers_local_naif(row[1])) is not None]
         points = extraire_points(mesures_stats, serie.get())
         if selection_date is not None:
             repere_graphique["index"] = next((i for i, point in enumerate(points) if point[0] == selection_date), None)
@@ -2001,6 +2064,27 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
                 fraicheur.set(fraicheur.get()+'\n'+vh_t('history_import_old').format(date=dernier_import.strftime('%d/%m/%Y %H:%M')))
         config = SERIES[serie.get()]
 
+        if serie.get() == 'Lumière':
+            from light_window_ui import CONFIG as lighting_config
+            from light_schedule import load, selected_window_summary, recent_light_comparison
+            settings=load(lighting_config,plante_id)
+            light_points=[{'at':r[1],'lux':r[4]} for r in mesures_stats]
+            recent=recent_light_comparison(light_points,settings)
+            if recent['end'] is not None:
+                from zoneinfo import ZoneInfo
+                local=ZoneInfo('Europe/Paris')
+                fmt=lambda dt:dt.astimezone(local).strftime('%d/%m %H:%M')
+                whole=(formater_nombre(recent['mean'])+' lux') if recent['mean'] is not None else vh_t('lighting_window_insufficient')
+                window=recent['window']
+                wmean=(formater_nombre(window['mean'])+' lux') if window and window['mean'] is not None else vh_t('lighting_window_insufficient')
+                text=vh_t('lighting_recent_compare').format(start=fmt(recent['start']),end=fmt(recent['end']),whole=whole,count=recent['count'],hours=window['hours'] if window else '—',window=wmean,window_count=window['count'] if window else 0)
+                if settings:
+                    result=selected_window_summary(light_points,settings)
+                    value=(formater_nombre(result['mean'])+' lux') if result['mean'] is not None else vh_t('lighting_window_insufficient')
+                    text+='\n'+vh_t('lighting_window_average').format(value=value,hours=result['hours'],count=result['count'])
+                schedule_value.set(text);schedule_card.grid()
+            else:schedule_card.grid_remove()
+        else:schedule_card.grid_remove()
         analyse = analyser_points(points, serie.get())
         if points:
             valeurs = [valeur for _, valeur in points]
@@ -2014,9 +2098,12 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
                 variable.set("—")
 
         qualite_texte, qualite_couleur = analyser_qualite_donnees(mesures, periode.get())
+        if light_policy_unavailable and serie.get()=='Lumière':
+            qualite_texte += ' · '+vh_t('light_zero_policy_unavailable')
+            qualite_couleur='ORANGE'
         if mesures_suspectes_ids:
             qualite_texte += (
-                vh_t('vue_historique_text_1838').format(v0=len(mesures_suspectes_ids))
+                vh_t('light_zero_excluded' if serie.get()=='Lumière' else 'vue_historique_text_1838').format(v0=len(mesures_suspectes_ids))
             )
             qualite_couleur = "ORANGE"
         qualite_var.set(qualite_texte)
@@ -2037,6 +2124,9 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
             bilan.set(vh_t('vue_historique_text_1857').format(v0=len(mesures), v1=suffixe_arrosage, v2=suffixe_exposition, v3=libelle_tri(tri_table['colonne'])))
         else:
             bilan.set(vh_t('vue_historique_text_1859').format(v0=len(mesures), v1=suffixe_arrosage, v2=suffixe_exposition))
+        ready = periode.get() == vh_t('period_day') and bool(bilan_jour_courant.get('texte'))
+        copy_button.configure(state='normal' if ready else 'disabled')
+        copy_hint.set(vh_t('history_copy_target').format(day=jour_selectionne.get()) if ready else vh_t('history_copy_choose'))
         dessiner()
 
     for index, (texte, repere) in enumerate((
@@ -2064,29 +2154,50 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
                    command=lambda r=repere: selectionner_apres_arrosage(r)).grid(
             row=index // 2, column=index % 2, sticky="ew", padx=(0, 6), pady=2)
 
+    def action_button(parent, key, command, *, prominent=False):
+        from ui_palette import readable_text
+        background = couleurs['GREEN'] if prominent else couleurs['CARD']
+        foreground = readable_text(background) if prominent else couleurs['TEXT']
+        button = tk.Button(parent, text=vh_t(key), command=command,
+                           bg=background, fg=foreground, activebackground=couleurs['LIGHT_BLUE'],
+                           activeforeground=couleurs['TEXT'], relief='solid', borderwidth=1,
+                           padx=10, pady=5, highlightthickness=2,
+                           highlightbackground=couleurs['BG'], highlightcolor=couleurs['BLUE'])
+        return button
+
+    copy_actions = tk.Frame(barre, bg=couleurs['BG'])
+    copy_actions.grid(row=1, column=0, columnspan=4, sticky='ew', pady=(8,0))
+    copy_button = action_button(copy_actions, 'copy_day', copier_journee)
+    copy_button.pack(side='left')
+    copy_hint = tk.StringVar(value=vh_t('history_copy_choose'))
+    copy_label = tk.Label(copy_actions, textvariable=copy_hint, bg=couleurs['BG'], fg=couleurs['TEXT'], justify='left', anchor='w')
+    copy_label.pack(side='left', fill='x', expand=True, padx=10)
+    copy_label.bind('<Configure>', lambda event:copy_label.configure(wraplength=max(120,event.width-8)))
+
     actions = (
-        ("refresh_plain", lambda: actualiser()),
-        ("copy_day", copier_journee),
-        ("copy_summary", copier_resume_historique),
-        ("compare_days", ouvrir_comparaison_jours),
-        ("cycles", ouvrir_cycles_arrosage),
-        ("normal_order", remettre_ordre_normal),
+        ('refresh_plain', lambda: actualiser()),
+        ('copy_summary', copier_resume_historique),
+        ('compare_days', ouvrir_comparaison_jours),
+        *([] if test_mode else [('cycles', ouvrir_cycles_arrosage)]),
+        ('normal_order', remettre_ordre_normal),
     )
-    for index, (key, command) in enumerate(actions):
-        pied.columnconfigure(index % 3, weight=1, uniform="actions")
-        ttk.Button(pied, text=vh_t(key), command=command).grid(
-            row=index // 3, column=index % 3, sticky="ew", padx=3, pady=3)
+    tools = tk.Frame(pied, bg=couleurs['BG']);tools.pack(fill='x')
+    for key, command in actions:
+        action_button(tools, key, command).pack(side='left')
+    from ui_action_flow import reflow_actions
+    reflow_actions(tools)
+    followup = tk.Frame(pied, bg=couleurs['BG']);followup.pack(fill='x',pady=(5,0))
     def completer_observation_arrosage():
         from watering_observations import open_editor
         open_editor(fenetre, plante_id, couleurs, on_saved=actualiser)
-    ttk.Button(pied, text=vh_t('watering_observation_edit'), command=completer_observation_arrosage).grid(
-        row=2, column=0, columnspan=2, sticky='ew', padx=3, pady=3)
-    ttk.Button(pied, text=vh_t("lighting_close"), command=fenetre.destroy).grid(
-        row=2, column=2, sticky="e", padx=3, pady=3)
+    if not test_mode:
+        action_button(followup, 'watering_observation_edit', completer_observation_arrosage, prominent=True).pack(side='left')
+    action_button(followup, 'lighting_close', on_close or fenetre.destroy).pack(side='left')
+    reflow_actions(followup)
 
     def selectionner_periode(_event=None):
         if periode.get() == vh_t("period_day"):
-            serie.set("Lumière")
+            if host is None: serie.set("Lumière")
             if not jour_selectionne.get():
                 try:
                     mesures = database.get_mesures(plante_id=plante_id, limite=-1)
@@ -2100,7 +2211,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
     def selectionner_jour(_event=None):
         if jour_selectionne.get():
             periode.set(vh_t("period_day"))
-            serie.set("Lumière")
+            if host is None: serie.set("Lumière")
         actualiser()
 
     choix_periode.bind("<<ComboboxSelected>>", selectionner_periode)
@@ -2130,5 +2241,27 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None):
         for child in widget.winfo_children():
             harmoniser_controles(child)
     harmoniser_controles(contenu)
+
+    if overview:
+        # Reuse the exact history renderer, including gaps and event markers.
+        retained = {barre, resume_frame, qualite_label, lecture_label, canvas, freshness_label}
+        history_children = tuple(contenu.winfo_children())
+        def compact():
+            for child in history_children:
+                if child not in retained: child.pack_forget()
+            pied.pack_forget()
+        compact()
+        for selector in (choix_periode, choix_jour, choix_serie):
+            selector.bind("<<ComboboxSelected>>", lambda event: fenetre.after_idle(compact), add="+")
+        canvas.configure(height=280)
+        canvas.pack_configure(fill='x', expand=False, pady=4)
+        fenetre.overview_body = contenu
+        fenetre.overview_graph = canvas
+        fenetre.overview_filters = barre
+        fenetre.bind('<<GruterraDataChanged>>', lambda event: fenetre.after_idle(compact), add='+')
+
+    def apply_palette(new):
+        couleurs.update(graph_palette(new));actualiser()
+    fenetre._gruterra_apply_palette=apply_palette
 
     return fenetre

@@ -56,6 +56,8 @@ def exiger_instance_unique(graphique=False):
             raise InstanceOccupee(_tr('update_recovery_required'))
         _verrou.acquerir()
     except (InstanceOccupee, OSError) as erreur:
+        from support_diagnostic import emit
+        emit("instance_busy", "launcher")
         message = str(erreur) if isinstance(erreur, InstanceOccupee) else _tr('instance_botaneo_text_51')
         if graphique:
             import tkinter as tk

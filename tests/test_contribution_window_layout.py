@@ -7,7 +7,6 @@ from tkinter import ttk
 import unittest
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
-if not (ROOT/'_app').exists(): ROOT=Path('C:/Plantes')
 sys.path.insert(0,str(ROOT/'_app'))
 import contribution_locale as information
 import contribution_suivi as tracking

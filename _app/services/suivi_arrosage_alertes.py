@@ -152,3 +152,31 @@ def dernier_signal_sante(db,plant_id,now):
             return t('watering_context_health').format(date=at.strftime('%d/%m/%Y %H:%M'))
         return None
     return None
+
+
+def retour_durable(observation, now):
+    """Describe a conservative observed return, never an inferred state of the pot."""
+    if not observation:return {'state':'insufficient'}
+    baseline=observation.get('soil_before');peak=observation.get('peak');points=observation.get('soil_points') or []
+    now=vers_local_naif(now)
+    if not baseline or not peak or peak[1]<=baseline[1] or not points or not now:
+        return {'state':'insufficient'}
+    after=[p for p in points if p[0]>=peak[0]]
+    if not after or (now-after[-1][0]).total_seconds()>48*3600:
+        return {'state':'insufficient'}
+    latest=after[-1]
+    if latest[1]>baseline[1]:
+        return {'state':'above','baseline':baseline,'latest':latest}
+    if observation.get('conflicts'):
+        return {'state':'insufficient_return','baseline':baseline,'latest':latest}
+    tail=[]
+    for point in reversed(after):
+        if point[1]>baseline[1]:break
+        tail.append(point)
+    tail.reverse()
+    span=(tail[-1][0]-tail[0][0]).total_seconds()/3600
+    buckets={at.replace(minute=0,second=0,microsecond=0) for at,_ in tail}
+    gaps=[(b[0]-a[0]).total_seconds()/3600 for a,b in zip(tail,tail[1:])]
+    if len(buckets)>=4 and span>=6 and max(gaps,default=0)<=8:
+        return {'state':'sustained','baseline':baseline,'latest':latest,'since':tail[0][0],'hours':span}
+    return {'state':'insufficient_return','baseline':baseline,'latest':latest}
