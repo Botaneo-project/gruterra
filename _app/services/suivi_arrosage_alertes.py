@@ -88,7 +88,8 @@ def observer_session(session, rows, sensor_id, now, *, next_start=None, threshol
     ec_changed=bool(result['ec_before'] and result['ec_after'] and result['ec_after'][1]>result['ec_before'][1])
     result['state']='waiting' if not fresh else ('response' if changed else ('ec_only' if ec_changed else 'no_response'))
     if reliable and result['drying_rate_day']<=-3:result['state']='falling'
-    result['level']='attention' if result['state'] in ('waiting','no_response','ec_only','falling') or (fresh and soil[-1][1]<threshold) else 'info'
+    # Drying is an observation, not an alert or an automatic watering decision.
+    result['level']='attention' if result['state'] in ('waiting','no_response','ec_only') or (fresh and soil[-1][1]<threshold) else 'info'
     return result
 
 

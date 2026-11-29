@@ -2,6 +2,7 @@
 
 from i18n import traduire_courant as _tr
 import asyncio
+import json
 
 import database
 import raspberry_sync
@@ -10,6 +11,30 @@ from historique_graphique import alimenter_graphiques
 from capteurs.miflora import lire_mesure, scanner_avec_progression
 from capteurs.historique import lire_historique
 from bleak import BleakClient
+
+
+def collecte_en_pause(capteur_id):
+    """Skip an explicitly paused PC sensor without deactivating its identity."""
+    try:
+        config = json.loads(raspberry_sync.config_path().read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        # An unreadable configuration must not cause a competing BLE collection.
+        return True
+    paused = config.get('sync_paused_sensor_ids', [])
+    if not isinstance(paused, list) or any(type(item) is not int for item in paused):
+        return True
+    return capteur_id in paused
+
+
+def capteurs_pour_synchronisation():
+    return [c for c in database.get_capteurs() if c[8] and not collecte_en_pause(c[0])]
+
+
+def detail_capteurs_en_pause():
+    noms = [str(c[1]) for c in database.get_capteurs() if c[8] and collecte_en_pause(c[0])]
+    return _tr('sync_paused_list').format(names=', '.join(noms)) if noms else ''
 
 
 def message_erreur_historique(erreur):
@@ -267,6 +292,8 @@ async def importer_historique_capteur(capteur_id=None, force_pc=False, on_progre
 
     if capteur is None:
         return {'ok': False, 'message': _tr('sync_miflora_text_269')}
+    if collecte_en_pause(capteur[0]):
+        return {'ok': False, 'message': _tr('sync_sensor_paused')}
     if not capteur[8]:
         return {'ok': False, 'message': _tr('sync_miflora_text_271')}
     if not capteur[2]:
@@ -313,6 +340,8 @@ async def synchroniser_capteur(capteur_id=None):
         capteur = database.get_capteur(capteur_id)
     if capteur is None:
         return {'ok': False, 'message': _tr('sync_miflora_text_269')}
+    if collecte_en_pause(capteur[0]):
+        return {'ok': False, 'message': _tr('sync_sensor_paused')}
     if not capteur[8]:
         return {'ok': False, 'message': _tr('sync_miflora_text_271')}
     if not capteur[2]:
@@ -345,6 +374,8 @@ async def synchroniser_capteur(capteur_id=None):
 
 async def synchroniser_capteur_direct_pc(capteur):
     """Lit le capteur en Bluetooth depuis le PC, même s'il est normalement attribué au Raspberry."""
+    if collecte_en_pause(capteur[0]):
+        return {'ok': False, 'message': _tr('sync_sensor_paused')}
     try:
         temperature, humidite, luminosite, conductivite, brut = await lire_mesure(
             capteur[2], silencieux=True
@@ -384,6 +415,8 @@ async def synchroniser_capteur_prioritaire(capteur_id=None, reason="post_arrosag
         capteur = database.get_capteur(capteur_id)
     if capteur is None:
         return {'ok': False, 'message': _tr('sync_miflora_text_269')}
+    if collecte_en_pause(capteur[0]):
+        return {'ok': False, 'message': _tr('sync_sensor_paused')}
     if not capteur[8]:
         return {'ok': False, 'message': _tr('sync_miflora_text_271')}
     if not capteur[2]:
@@ -423,7 +456,7 @@ def _resultat_raspberry_capteur(resultat, capteur, premier):
 
 
 async def synchroniser_tous(on_progress=None):
-    capteurs = [c for c in database.get_capteurs() if c[8]]
+    capteurs = capteurs_pour_synchronisation()
     resultats = []
     raspberry_result = None
     for index, capteur in enumerate(capteurs, 1):
@@ -446,6 +479,8 @@ async def synchroniser_tous(on_progress=None):
             await asyncio.sleep(2)
     succes = sum(bool(r['ok']) for r in resultats)
     detail = "\n".join(('✓ ' if r['ok'] else '⚠ ') + str(r['nom']) + ' : ' + r['message'] for r in resultats)
+    pause = detail_capteurs_en_pause()
+    if pause: detail = '\n'.join(filter(None, (detail, pause)))
     message = _tr('sync_miflora_text_461').format(v0=succes, v1=len(resultats))
     if not capteurs:
         message = _tr('sync_miflora_text_463')
@@ -460,7 +495,7 @@ def synchroniser_tous_sync(on_progress=None):
 async def synchroniser_tous_avec_historique(on_progress=None):
     """Synchronise les capteurs en important d'abord l'historique Mi Flora."""
 
-    capteurs = [c for c in database.get_capteurs() if c[8]]
+    capteurs = capteurs_pour_synchronisation()
     resultats = []
     raspberry_result = None
     raspberry_history = None
@@ -550,6 +585,8 @@ async def synchroniser_tous_avec_historique(on_progress=None):
     ]
 
     lignes = []
+    pause = detail_capteurs_en_pause()
+    if pause: lignes.append(pause)
     for resultat in resultats:
         prefixe = '✓ ' if resultat['ok'] else '⚠ '
         lignes.append(prefixe + str(resultat['nom']) + ' : ' + resultat['message'])

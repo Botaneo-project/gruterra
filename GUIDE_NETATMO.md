@@ -173,3 +173,5 @@ L’intégration Netatmo est utilisable, mais la configuration reste encore manu
 - aide plus claire quand un token est invalide ;
 - assistant guidé pour ajouter une station publique favorite ;
 - meilleure documentation du flux OAuth si Netatmo stabilise son portail développeur.
+
+Dans « Sources et relevés », les mesures avec les mêmes métadonnées de source et de date partagent un en-tête. Les cumuls sur 1 h ou 24 h se terminent à l’heure du relevé correspondant. Une donnée non disponible reste distincte de 0 mm.

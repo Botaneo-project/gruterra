@@ -1,9 +1,9 @@
 # Plantes et soins sur le Raspberry
 
-Ouvrir http://botaneo-pi.local:8765/garden depuis le réseau du Pi, avec la même connexion que la page des capteurs. Utiliser l’adresse locale du Raspberry si le nom local ne répond pas.
+Ouvrir http://botaneo-pi.local:8765/garden depuis le réseau du Pi, avec la même connexion que la page des capteurs. Au domicile, http://192.168.1.33:8765/garden reste utilisable si cette adresse est réservée.
 
 ## Utilisation
-Ajouter une plante avec un nom et, éventuellement, un capteur déjà connu du Pi. Pour une plante existante sur le PC, reprendre exactement son nom et son capteur pour éviter une deuxième fiche.
+Ajouter une plante avec un nom et, éventuellement, un capteur déjà connu du Pi. Pour une plante existante sur le PC, reprendre exactement son nom et son capteur pour éviter une deuxième fiche. La plante déjà associée au capteur configuré a été reprise le 25 octobre ; aucun doublon PC ajouté.
 
 Renommer une fiche avec son bouton. Une modification concurrente dans un autre navigateur est refusée : actualiser puis réessayer. L’association choisie à la création n’est pas modifiable dans cette première version : déplacer un capteur pourrait rendre son historique ambigu. L’ajout d’un nouveau capteur Bluetooth reste une configuration distincte. Les horaires d’éclairage se règlent sur la page des capteurs.
 

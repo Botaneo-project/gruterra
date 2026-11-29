@@ -9,6 +9,7 @@ from i18n import traduire_courant as _tr
 import argparse
 import json
 import sqlite3
+from capteurs.historique import decoder_entree_historique
 from sensor_assignment_boundary import ensure_schema, is_within_assignment, save_unassigned_history
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -46,14 +47,13 @@ def preparer(export):
     seen = set()
     for entry in export['entries']:
         raw = bytes.fromhex(entry['raw_hex'])
-        if len(raw) != 16 or raw == b'\xff'*16:
-            raise ValueError('Trame historique invalide.')
-        seconds = int.from_bytes(raw[:4], 'little')
-        temperature = int.from_bytes(raw[4:6], 'little', signed=True)/10
-        light = int.from_bytes(raw[7:11], 'little')
-        moisture = raw[11]
-        conductivity = int.from_bytes(raw[12:14], 'little')
-        if not 0 <= seconds <= device_seconds or not -20 <= temperature <= 60 or not 0 <= moisture <= 100:
+        decoded = decoder_entree_historique(raw)
+        seconds = decoded['timestamp_capteur']
+        temperature = decoded['temperature']
+        light = decoded['luminosite']
+        moisture = decoded['humidite']
+        conductivity = decoded['conductivite']
+        if not 0 <= seconds <= device_seconds:
             raise ValueError('Valeurs historiques invalides.')
         timestamp = (epoch + timedelta(seconds=seconds)).astimezone().replace(tzinfo=None).isoformat(timespec='seconds')
         if seconds in seen:

@@ -23,6 +23,7 @@ class Workspace(tk.Frame):
         self.selection.current=state.get('plant')
         self.selection.view=state.get('view','summary') if state.get('view','summary') in ('summary','history','light','watering','sensors','photos') else 'summary'
         self.selection.history.update(state.get('history',{}));self.light_state.update(state.get('light',{}));self.sensor_state.update(state.get('sensors',{}))
+        self._scroll_positions={};self._rendered_key=None
         self.restoring=False;self.accepted_filters={};self.accepted_search=state.get('search','')
         self._gruterra_data_view=True
         self.search=tk.StringVar(value=state.get('search',''));self.chrome=tk.Frame(self,bg=env['CARD']);self.chrome.pack(fill='x')
@@ -66,6 +67,7 @@ class Workspace(tk.Frame):
         notice_label.pack(fill='x',padx=12)
         notice_label.bind('<Configure>',lambda event:notice_label.configure(wraplength=max(160,event.width-12)))
         self.body=tk.Frame(self,bg=env['BG']);self.body.pack(fill='both',expand=True)
+        self.body.pack_propagate(False)
         self.bind('<<GruterraDataChanged>>',lambda event:self.refresh(preserve_view=True),add='+')
         self.theme_snapshot=self.palette()
         self.chrome_words={key:t(key) for key in ('nav_home','plants','nav_record_water','nav_search','reset','decision_watch','nav_previous','nav_next',*(f'nav_view_{v}' for v in self.tab_buttons))}
@@ -176,6 +178,11 @@ class Workspace(tk.Frame):
         if self.can_leave():self.selection.view=view;self.notice.set('');self.render()
 
     def render(self):
+        old_canvas=getattr(self.page,'_gruterra_scroll_canvas',None)
+        if old_canvas is not None and self._rendered_key is not None:
+            try:self._scroll_positions[self._rendered_key]=max(0,old_canvas.canvasy(0))
+            except tk.TclError:pass
+        self._rendered_key=(self.selection.current,self.selection.view)
         if self.page is not None:self.page.destroy()
         self.page=EmbeddedView(self.body,bg=self.env['BG']);self.page.pack(fill='both',expand=True)
         self.update_navigation()
@@ -239,6 +246,18 @@ class Workspace(tk.Frame):
                     open_panel(panel,pid,self.palette(),self.env['database'])
                 self.fold(body,t('pump_title'),pump_followup)
                 self.watering_tables(body,selected)
+        page=self.page
+        key=self._rendered_key
+        def restore_scroll():
+            if not self.winfo_exists() or self.page is not page:return
+            canvas=getattr(page,'_gruterra_scroll_canvas',None)
+            if canvas is None:return
+            try:
+                region=canvas.bbox('all')
+                if region and region[3]>region[1]:
+                    canvas.yview_moveto(self._scroll_positions.get(key,0)/(region[3]-region[1]))
+            except tk.TclError:pass
+        page.after_idle(lambda:page.after_idle(restore_scroll) if page.winfo_exists() else None)
         self.bind_scrolling(self.page)
 
     def update_navigation(self):

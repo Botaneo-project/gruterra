@@ -1,7 +1,7 @@
 """Vue de l'historique d'une plante, en lecture seule, sans dependance externe."""
 import math
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, font as tkfont
 from datetime import datetime, timedelta
 
 import database
@@ -65,22 +65,6 @@ class SerieLocaleVar(tk.StringVar):
         super().set(nom_serie_affiche(value))
 
 
-def placer_etiquettes_evenements(etiquettes, gauche, droite, espacement=8):
-    """Place des badges près de leur date sur des lignes sans chevauchement."""
-    fins_lignes = []
-    resultat = []
-    for x, largeur, texte, couleur in sorted(etiquettes, key=lambda e: e[0]):
-        largeur = min(largeur, max(droite - gauche, 1))
-        debut = max(gauche, min(x + 6, droite - largeur))
-        ligne = next((i for i, fin in enumerate(fins_lignes) if debut >= fin + espacement), len(fins_lignes))
-        if ligne == len(fins_lignes):
-            fins_lignes.append(debut + largeur)
-        else:
-            fins_lignes[ligne] = debut + largeur
-        resultat.append((debut, largeur, ligne, texte, couleur, x))
-    return resultat
-
-
 def theme_actuel():
     return THEME_SOMBRE if charger_theme_sombre() else THEME_CLAIR
 
@@ -115,11 +99,23 @@ def extraire_points(mesures, nom_serie):
     return sorted(points)
 
 
-def limites_graphique(points, nom_serie):
+def limites_graphique(points, nom_serie, *, rapprochee=False):
     config = SERIES[nom_serie]
     valeurs = [valeur for _, valeur in points]
     minimum = min(valeurs)
     maximum = max(valeurs)
+
+    if rapprochee:
+        # Keep flat series readable and avoid inflating tiny fluctuations.
+        marge = max(1, (maximum - minimum) * 0.12, max(abs(minimum), abs(maximum)) * 0.005)
+        bas, haut = minimum - marge, maximum + marge
+        if minimum >= config.get("minimum", math.inf):
+            bas = max(bas, config["minimum"])
+        if maximum <= config.get("maximum", -math.inf):
+            haut = min(haut, config["maximum"])
+        return bas, haut
+    if nom_serie == "Humidité" and 0 <= minimum <= maximum <= 100:
+        return 0, 100
 
     if "minimum" in config:
         minimum = min(minimum, config["minimum"])
@@ -172,6 +168,28 @@ def simplifier_coordonnees(coords, largeur_graphique):
     for x, y in retenus:
         resultat.extend((x, y))
     return resultat
+
+
+def rasteriser_courbes(segments, origine, dimensions, couleur, halo):
+    """Anticrénelage des segments existants, sans interpoler les relevés."""
+    from PIL import Image, ImageDraw
+
+    largeur, hauteur = dimensions
+    if not segments or min(dimensions) <= 0 or largeur * hauteur > 1_500_000:
+        return None
+    facteur = 3
+    image = Image.new("RGBA", (largeur * facteur, hauteur * facteur))
+    dessin = ImageDraw.Draw(image)
+    x0, y0 = origine
+    traces = [
+        [((x - x0) * facteur, (y - y0) * facteur)
+         for x, y in zip(coords[::2], coords[1::2])]
+        for coords in segments
+    ]
+    for teinte, epaisseur in ((halo, 7), (couleur, 3)):
+        for trace in traces:
+            dessin.line(trace, fill=teinte, width=epaisseur * facteur, joint="curve")
+    return image.resize(dimensions, Image.Resampling.LANCZOS)
 
 
 def analyser_points(points, nom_serie):
@@ -809,10 +827,118 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
     )
     lecture_label.pack(fill="x", padx=24, pady=(0, 10), ipady=8)
 
+    echelle_rapprochee = tk.BooleanVar(value=False)
+    echelle = tk.Checkbutton(
+        contenu, text=vh_t("history_scale_close"), variable=echelle_rapprochee,
+        command=lambda: dessiner(), bg=couleurs["BG"], fg=couleurs["TEXT"],
+        activebackground=couleurs["BG"], activeforeground=couleurs["TEXT"],
+        selectcolor=couleurs["CARD"], anchor="w")
+    echelle.pack(fill="x", padx=24)
+    lecture_graphique = tk.StringVar()
+    etiquette_lecture = tk.Label(
+        contenu, name="graph_readout", textvariable=lecture_graphique,
+        bg=couleurs["CARD"], fg=couleurs["TEXT"], font=("Segoe UI", 10, "bold"),
+        anchor="w", justify="left", padx=8, pady=5)
+    etiquette_lecture.pack(fill="x", padx=24)
+    etiquette_lecture.bind("<Configure>", lambda event: etiquette_lecture.configure(
+        wraplength=max(1, event.width - 20)))
+
     canvas = tk.Canvas(contenu, bg=couleurs["CARD"],
                        highlightbackground=couleurs["BORDER"],
                        highlightthickness=1, height=260)
     canvas.pack(fill="both", expand=True, padx=24)
+
+    cadre_evenements = tk.Frame(contenu, bg=couleurs["BG"])
+    liste_evenements = tk.Text(
+        cadre_evenements, name="graph_events", height=5, wrap="word", state="disabled",
+        takefocus=True, bg=couleurs["CARD"], fg=couleurs["TEXT"],
+        font=("Segoe UI", 10), padx=8, pady=4)
+    ascenseur = ttk.Scrollbar(cadre_evenements, orient="vertical", command=liste_evenements.yview)
+    liste_evenements.configure(yscrollcommand=ascenseur.set)
+    ascenseur.pack(side="right", fill="y")
+    liste_evenements.pack(side="left", fill="both", expand=True)
+
+    def faire_defiler_evenements(event):
+        if event.keysym in ("Home", "End"):
+            liste_evenements.yview_moveto(0 if event.keysym == "Home" else 1)
+        else:
+            sens = -1 if event.keysym == "Prior" else 1
+            liste_evenements.yview_scroll(sens, "pages" if event.keysym in ("Prior", "Next") else "units")
+        return "break"
+
+    for touche in ("Prior", "Next", "Home", "End"):
+        liste_evenements.bind(f"<{touche}>", faire_defiler_evenements)
+    evenements_affiches = []
+    evenement_selectionne = None
+    liste_evenements.tag_configure("active_event", background=couleurs["BLUE"], foreground=couleurs["BG"])
+
+    def selectionner_evenement(index):
+        nonlocal evenement_selectionne
+        if not 0 <= index < len(evenements_affiches):
+            return
+        evenement_selectionne = index
+        ligne = index + 1
+        liste_evenements.tag_remove("active_event", "1.0", "end")
+        liste_evenements.tag_add("active_event", f"{ligne}.0", f"{ligne}.end")
+        liste_evenements.see(f"{ligne}.0")
+        dessiner()
+
+    def cliquer_evenement(event):
+        position = liste_evenements.index(f"@{event.x},{event.y}")
+        ligne = liste_evenements.dlineinfo(position)
+        if ligne and ligne[1] <= event.y < ligne[1] + ligne[3]:
+            liste_evenements.focus_set()
+            index = int(position.split(".")[0]) - 1
+            if index == evenement_selectionne:
+                effacer_selection_evenement(event)
+            else:
+                selectionner_evenement(index)
+        return "break"
+
+    def parcourir_evenements(event):
+        index = evenement_selectionne
+        if index is None:
+            index = int(liste_evenements.index("@0,0").split(".")[0]) - 1
+        else:
+            index += -1 if event.keysym == "Up" else 1
+        selectionner_evenement(index)
+        return "break"
+
+    def effacer_selection_evenement(_event):
+        nonlocal evenement_selectionne
+        if evenement_selectionne is None:
+            return
+        evenement_selectionne = None
+        liste_evenements.tag_remove("active_event", "1.0", "end")
+        dessiner()
+        return "break"
+
+    liste_evenements.bind("<Escape>", effacer_selection_evenement)
+    liste_evenements.bind("<Button-1>", cliquer_evenement)
+    for touche in ("Up", "Down"):
+        liste_evenements.bind(f"<{touche}>", parcourir_evenements)
+
+    def libelle_bouton_evenements():
+        cle = "history_events_hide" if cadre_evenements.winfo_manager() else "history_events_show"
+        return vh_t(cle).format(count=nombre_evenements)
+
+    def basculer_evenements():
+        if cadre_evenements.winfo_manager():
+            cadre_evenements.pack_forget()
+        else:
+            cadre_evenements.pack(fill="x", padx=24, pady=(0, 6), after=bouton_evenements)
+        bouton_evenements.configure(text=libelle_bouton_evenements())
+
+    nombre_evenements = 0
+    bouton_evenements = tk.Button(
+        contenu, name="graph_events_toggle", text=libelle_bouton_evenements(),
+        command=basculer_evenements, relief="flat", anchor="w",
+        bg=couleurs["BG"], fg=couleurs["BLUE"], activebackground=couleurs["CARD"],
+        activeforeground=couleurs["TEXT"])
+    bouton_evenements.pack(fill="x", padx=24, pady=(2, 4))
+    police_axe = tkfont.Font(family="Segoe UI", size=8)
+    cle_courbes = None
+    image_courbes = None
 
     outils_table = tk.Frame(contenu, bg=couleurs["BG"])
     outils_table.pack(fill="x", padx=24, pady=(6, 8))
@@ -1158,10 +1284,51 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
 
 
     def dessiner(event=None):
-        nonlocal points_graphique_courants
+        nonlocal points_graphique_courants, nombre_evenements, evenements_affiches, evenement_selectionne, cle_courbes, image_courbes
         canvas.delete("all")
-        w = max(canvas.winfo_width(), 240)
-        h = max(canvas.winfo_height(), 180)
+        arrosages_dates = [
+            (date, arrosage[3]) for arrosage in arrosages_courants
+            if (date := date_locale_depuis_iso(arrosage[2])) is not None
+        ]
+        evenements = [
+            (date, vh_t("history_event_watering_ml").format(amount=f"{quantite:g}")
+             if quantite is not None else vh_t("history_event_watering"))
+            for date, quantite in arrosages_dates
+        ]
+        for sortie, retour in expositions_courantes:
+            cle = "history_event_out" if retour is not None else "history_event_out_open"
+            evenements.append((sortie, vh_t(cle)))
+            if retour is not None:
+                evenements.append((retour, vh_t("history_event_back")))
+        nombre_evenements = len(evenements)
+        if not evenements:
+            cadre_evenements.pack_forget()
+        bouton_evenements.configure(text=libelle_bouton_evenements(), state="normal" if evenements else "disabled")
+        evenements.sort(key=lambda event: event[0])
+        if evenements != evenements_affiches:
+            selection = None
+            if evenement_selectionne is not None:
+                candidat = evenements_affiches[evenement_selectionne]
+                if evenements_affiches.count(candidat) == 1 and evenements.count(candidat) == 1:
+                    selection = evenements.index(candidat)
+            evenement_selectionne = selection
+            evenements_affiches = evenements
+            nouveau_texte = "\n".join(
+                f"{date.strftime(vh_t('display_datetime_minutes'))} · {libelle}"
+                for date, libelle in evenements
+            )
+            liste_evenements.configure(state="normal")
+            liste_evenements.delete("1.0", "end")
+            liste_evenements.insert("1.0", nouveau_texte)
+            liste_evenements.configure(state="disabled")
+            if evenement_selectionne is not None:
+                ligne = evenement_selectionne + 1
+                liste_evenements.tag_add("active_event", f"{ligne}.0", f"{ligne}.end")
+                liste_evenements.see(f"{ligne}.0")
+
+        w, h = canvas.winfo_width(), canvas.winfo_height()
+        if w < 160 or h < 160:
+            return
         x0, x1, y0, y1 = 72, w - 38, 48, h - 54
         config = SERIES[serie.get()]
         couleur_ligne = couleurs[config["couleur"]]
@@ -1169,68 +1336,61 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
         couleur_grille = melanger_couleurs(couleurs["GRID"], couleurs["CARD"], 0.35)
         couleur_zone = melanger_couleurs(couleur_ligne, couleurs["CARD"], 0.82)
 
-        canvas.create_text(x0, 22, text=f"{_texte(config['titre'])} ({config['unite']})",
-                           anchor="w", fill=couleurs["TEXT"],
-                           font=("Segoe UI", 12, "bold"))
-        if serie.get() == "Lumière":
-            aide_graphique = vh_t("history_light_graph_help")
+        titre = f"{_texte(config['titre'])} ({config['unite']})"
+        compte = vh_t("vue_historique_text_1101").format(v0=len(points))
+        titre_id = canvas.create_text(x0, 10, text=f"{titre} · {compte}", anchor="nw",
+                                      width=x1 - x0, fill=couleurs["TEXT"],
+                                      font=("Segoe UI", 11, "bold"))
+        zoom_actif = echelle_rapprochee.get() and bool(points)
+        if zoom_actif:
+            aide_graphique = vh_t("history_graph_zoom_help")
         else:
-            aide_graphique = vh_t("history_graph_help")
+            aide_graphique = vh_t("history_light_graph_help" if serie.get() == "Lumière" else "history_graph_help")
         segments = decouper_releves(points, interruptions=light_breaks if serie.get()=="Lumière" else ())
         if len(segments) > 1:
             aide_graphique += " · " + vh_t("history_graph_gap_help")
         aide_id = canvas.create_text(
-            x0, 39, text=aide_graphique, anchor="nw",
-            width=max(160, x1 - x0), fill=couleur_secondaire,
-            font=("Segoe UI", 8)
+            x0, canvas.bbox(titre_id)[3] + 4, text=aide_graphique, anchor="nw",
+            width=x1 - x0, fill=couleur_secondaire, font=police_axe
         )
         y0 = max(y0, canvas.bbox(aide_id)[3] + 8)
-        canvas.create_text(x1, 22, text=vh_t('vue_historique_text_1101').format(v0=len(points)),
-                           anchor="e", fill=couleur_secondaire,
-                           font=("Segoe UI", 9))
-
+        config_unite = config["unite"]
         if not points:
-            canvas.create_text(w / 2, h / 2, text=vh_t("history_no_measure_period"),
-                               fill=couleur_secondaire, font=("Segoe UI", 11))
+            lecture_graphique.set("—")
+            points_graphique_courants = []
+            canvas.create_text(w / 2, max(h / 2, y0 + 12), text=vh_t("history_no_measure_period"),
+                               fill=couleur_secondaire, font=("Segoe UI", 11), width=w - 24)
             return
 
-        low, high = limites_graphique(points, serie.get())
+        index_selection = repere_graphique.get("index")
+        lecture = []
+        if isinstance(index_selection, int) and 0 <= index_selection < len(points):
+            date_selection, valeur_selection = points[index_selection]
+            lecture.append(vh_t("history_graph_selection").format(
+                date=date_selection.strftime(vh_t("display_datetime_minutes")),
+                value=formater_nombre(valeur_selection), unit=config_unite))
+        lecture.append(vh_t("history_graph_latest").format(
+            value=formater_nombre(points[-1][1]), unit=config_unite))
+        lecture_graphique.set("   |   ".join(lecture))
+        low, high = limites_graphique(points, serie.get(), rapprochee=zoom_actif)
 
         canvas.create_rectangle(x0, y0, x1, y1, outline=couleurs["BORDER"], fill="")
 
-        for i in range(5):
-            value = low + (high - low) * i / 4
-            y = y1 - (y1 - y0) * i / 4
+        nb_intervalles = max(1, min(4, int((y1 - y0) / (police_axe.metrics("linespace") + 4))))
+        for i in range(nb_intervalles + 1):
+            value = low + (high - low) * i / nb_intervalles
+            y = y1 - (y1 - y0) * i / nb_intervalles
             canvas.create_line(x0, y, x1, y, fill=couleur_grille)
             canvas.create_text(x0 - 14, y, text=formater_nombre(value),
                                anchor="e", fill=couleur_secondaire,
                                font=("Segoe UI", 8))
 
         start, end = points[0][0], points[-1][0]
-        dates_arrosage_visibles = []
-        for arrosage in arrosages_courants:
-            date_arrosage = date_locale_depuis_iso(arrosage[2])
-            if date_arrosage:
-                dates_arrosage_visibles.append(date_arrosage)
-        if dates_arrosage_visibles:
-            start = min(start, min(dates_arrosage_visibles))
-            end = max(end, max(dates_arrosage_visibles))
-        dates_exposition_visibles = []
-        for sortie_balcon, retour_balcon in expositions_courantes:
-            dates_exposition_visibles.append(sortie_balcon)
-            if retour_balcon:
-                dates_exposition_visibles.append(retour_balcon)
-        if dates_exposition_visibles:
-            start = min(start, min(dates_exposition_visibles))
-            end = max(end, max(dates_exposition_visibles))
+        if evenements:
+            start = min(start, min(date for date, _ in evenements))
+            end = max(end, max(date for date, _ in evenements))
         span = (end - start).total_seconds()
         coords = []
-        etiquettes_evenements = []
-
-        def ajouter_etiquette(x, texte, couleur):
-            from tkinter.font import Font
-            largeur = Font(family="Segoe UI", size=9, weight="bold").measure(texte) + 12
-            etiquettes_evenements.append((x, largeur, texte, couleur))
 
         for sortie_balcon, retour_balcon in expositions_courantes:
             retour_effectif = retour_balcon or end
@@ -1244,49 +1404,25 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
             x_fin = x0 + (x1 - x0) * (fin_zone - start).total_seconds() / span if span else x_debut
             couleur_balcon = melanger_couleurs(couleurs["ORANGE"], couleurs["CARD"], 0.80)
             canvas.create_rectangle(x_debut, y0, x_fin, y1, fill=couleur_balcon, outline="")
-            canvas.create_line(x_debut, y0, x_debut, y1, fill=couleurs["ORANGE"], dash=(2, 4))
-            ajouter_etiquette(x_debut, vh_t("balcony_out_short"), couleurs["ORANGE"])
+            canvas.create_line(x_debut, y0, x_debut, y1, fill=couleurs["ORANGE"], dash=(2, 4),
+                               tags="history_event_marker")
             if retour_balcon:
-                canvas.create_line(x_fin, y0, x_fin, y1, fill=couleurs["BLUE"], dash=(2, 4))
-                ajouter_etiquette(x_fin, vh_t("back_inside_short"), couleurs["BLUE"])
-            elif x_fin - x_debut > 46:
-                canvas.create_text(
-                    (x_debut + x_fin) / 2,
-                    y0 + 28,
-                    text=vh_t("return_not_recorded"),
-                    fill=couleurs["SECONDARY"],
-                    font=("Segoe UI", 8)
-                )
+                canvas.create_line(x_fin, y0, x_fin, y1, fill=couleurs["BLUE"], dash=(7, 3, 2, 3),
+                                   tags="history_event_marker")
 
-        for arrosage in arrosages_courants:
-            date_arrosage = date_locale_depuis_iso(arrosage[2])
-            if not date_arrosage:
-                continue
-            if not (start <= date_arrosage <= end):
-                continue
+        for date_arrosage, _ in arrosages_dates:
             x_arrosage = x0 + (x1 - x0) * (date_arrosage - start).total_seconds() / span if span else (x0 + x1) / 2
-            quantite = arrosage[3]
-            quantite_txt = f"{quantite:g} ml" if quantite is not None else vh_t("watering_short")
             canvas.create_line(
                 x_arrosage, y0, x_arrosage, y1,
                 fill=couleurs["WATER"],
                 width=2,
-                dash=(5, 4)
+                dash=(5, 4),
+                tags="history_event_marker"
             )
             canvas.create_oval(
-                x_arrosage - 6, y0 - 2, x_arrosage + 6, y0 + 10,
-                fill=couleurs["WATER"],
-                outline=couleurs["CARD"],
-                width=2
+                x_arrosage - 4, y0, x_arrosage + 4, y0 + 8,
+                fill=couleurs["WATER"], outline=couleurs["CARD"], width=1
             )
-            ajouter_etiquette(x_arrosage, f"💧 {quantite_txt}", couleurs["WATER"])
-
-        for debut_badge, largeur_badge, ligne_badge, texte_badge, couleur_badge, x_evenement in placer_etiquettes_evenements(etiquettes_evenements, x0, x1):
-            haut_badge = y0 + 5 + ligne_badge * 23
-            canvas.create_rectangle(debut_badge, haut_badge, debut_badge + largeur_badge, haut_badge + 20,
-                                    fill=couleurs["CARD"], outline=couleur_badge, tags="event_labels")
-            canvas.create_text(debut_badge + 6, haut_badge + 10, text=texte_badge, anchor="w",
-                               fill=couleur_badge, font=("Segoe UI", 9, "bold"), tags="event_labels")
 
         points_graphique_courants = []
         for index_point, (date, valeur) in enumerate(points):
@@ -1296,19 +1432,52 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
             points_graphique_courants.append((index_point, date, valeur, x, y))
 
         offset = 0
+        traces = []
         for segment in segments:
             coords_ligne = simplifier_coordonnees(coords[offset:offset + 2 * len(segment)], x1 - x0)
             offset += 2 * len(segment)
             if len(coords_ligne) >= 4:
-                zone = [coords_ligne[0], y1] + coords_ligne + [coords_ligne[-2], y1]
-                canvas.create_polygon(*zone, fill=couleur_zone, outline="", tags="measurement_area")
-                canvas.create_line(*coords_ligne, fill=melanger_couleurs(couleur_ligne, couleurs["CARD"], 0.55), width=7, smooth=False, tags="measurement_halo")
-                canvas.create_line(*coords_ligne, fill=couleur_ligne, width=3, smooth=False, tags="measurement_line")
+                if not zoom_actif:
+                    zone = [coords_ligne[0], y1] + coords_ligne + [coords_ligne[-2], y1]
+                    canvas.create_polygon(*zone, fill=couleur_zone, outline="", tags="measurement_area")
+                traces.append(tuple(coords_ligne))
             elif coords_ligne:
                 x, y = coords_ligne[0], coords_ligne[1]
                 canvas.create_oval(x - 5, y - 5, x + 5, y + 5,
                                    fill=couleur_ligne, outline=couleurs["CARD"])
 
+        halo = melanger_couleurs(couleur_ligne, couleurs["CARD"], 0.55)
+        origine = (x0 - 5, y0 - 5)
+        dimensions = (x1 - x0 + 10, y1 - y0 + 10)
+        nouvelle_cle = (tuple(traces), origine, dimensions, couleur_ligne, halo)
+        if nouvelle_cle != cle_courbes:
+            cle_courbes = nouvelle_cle
+            image_courbes = None
+            if traces:
+                try:
+                    from PIL import ImageTk
+                    image = rasteriser_courbes(traces, origine, dimensions, couleur_ligne, halo)
+                    if image is not None:
+                        image_courbes = ImageTk.PhotoImage(image, master=canvas)
+                except (ImportError, tk.TclError):
+                    # Conserve la courbe native si Pillow ou la création d’image échoue.
+                    pass
+        if image_courbes is not None:
+            canvas.create_image(*origine, anchor="nw", image=image_courbes, tags="measurement_antialiased")
+        else:
+            for trace in traces:
+                canvas.create_line(*trace, fill=halo, width=7, tags="measurement_halo")
+                canvas.create_line(*trace, fill=couleur_ligne, width=3, tags="measurement_line")
+
+        canvas.tag_raise("history_event_marker")
+        if evenement_selectionne is not None:
+            date, _ = evenements_affiches[evenement_selectionne]
+            x = x0 + (x1 - x0) * (date - start).total_seconds() / span if span else (x0 + x1) / 2
+            canvas.create_line(x, y0, x, y1, fill=couleurs["CARD"], width=5, tags="active_event_marker")
+            canvas.create_line(x, y0, x, y1, fill=couleurs["BLUE"], width=2,
+                               dash=(8, 4), tags="active_event_marker")
+            canvas.create_polygon(x, y0 - 5, x + 5, y0, x, y0 + 5, x - 5, y0,
+                                  fill=couleurs["BLUE"], outline=couleurs["CARD"], tags="active_event_marker")
         points_marqueurs = list(zip(coords[::2], coords[1::2]))
         if len(points_marqueurs) <= 28:
             marqueurs = points_marqueurs
@@ -1325,56 +1494,43 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
 
         index_selection = repere_graphique.get("index")
         if isinstance(index_selection, int) and 0 <= index_selection < len(points_graphique_courants):
-            _index, date_selection, valeur_selection, x_selection, y_selection = points_graphique_courants[index_selection]
+            _index, _date, _valeur, x_selection, y_selection = points_graphique_courants[index_selection]
             canvas.create_line(x_selection, y0, x_selection, y1, fill=couleurs["ORANGE"], width=2, dash=(4, 3))
             canvas.create_oval(x_selection - 7, y_selection - 7, x_selection + 7, y_selection + 7,
                                fill=couleurs["ORANGE"], outline=couleurs["CARD"], width=2)
-            texte_repere = f"{date_selection.strftime('%H:%M')} · {formater_nombre(valeur_selection)} {config['unite']}"
-            largeur_etiquette = max(130, len(texte_repere) * 7)
-            x_texte = min(max(x_selection, x0 + largeur_etiquette / 2), x1 - largeur_etiquette / 2)
-            y_texte = max(y0 + 18, y_selection - 24)
-            canvas.create_rectangle(
-                x_texte - largeur_etiquette / 2,
-                y_texte - 13,
-                x_texte + largeur_etiquette / 2,
-                y_texte + 13,
-                fill=couleurs["CARD"],
-                outline=couleurs["ORANGE"]
-            )
-            canvas.create_text(x_texte, y_texte, text=texte_repere, fill=couleurs["TEXT"], font=("Segoe UI", 9, "bold"))
 
         dernier_x, dernier_y = points_marqueurs[-1]
-        canvas.create_oval(dernier_x - 6, dernier_y - 6, dernier_x + 6, dernier_y + 6,
-                           fill=couleur_ligne, outline=couleurs["CARD"], width=2)
-        canvas.create_text(dernier_x, max(y0 + 14, dernier_y - 16),
-                           text=f"{formater_nombre(points[-1][1])} {config['unite']}",
-                           anchor="s", fill=couleurs["TEXT"],
-                           font=("Segoe UI", 9, "bold"))
+        if index_selection != len(points) - 1:
+            canvas.create_oval(dernier_x - 6, dernier_y - 6, dernier_x + 6, dernier_y + 6,
+                               fill=couleur_ligne, outline=couleurs["CARD"], width=2)
 
+        fin_etiquette = x0
         if span:
             for graduation in graduations_temps(start, end):
                 x_tick = x0 + (x1 - x0) * (graduation - start).total_seconds() / span
+                texte_graduation = libelle_graduation(graduation, start, end)
+                demi = (police_axe.measure(texte_graduation) + 4) / 2
+                if x_tick - demi < fin_etiquette or x_tick + demi > x1:
+                    continue
                 canvas.create_line(x_tick, y1, x_tick, y1 + 5, fill=couleur_secondaire)
-                canvas.create_line(x_tick, y0, x_tick, y1, fill=melanger_couleurs(couleur_grille, couleurs["CARD"], 0.35))
-                canvas.create_text(
-                    x_tick,
-                    y1 + 20,
-                    text=libelle_graduation(graduation, start, end),
-                    anchor="center",
-                    fill=couleur_secondaire,
-                    font=("Segoe UI", 8)
-                )
-        canvas.create_text(x0, y1 + 38, text=start.strftime("%d/%m %H:%M"),
-                           anchor="w", fill=couleur_secondaire,
-                           font=("Segoe UI", 8))
-        canvas.create_text(x1, y1 + 38, text=end.strftime("%d/%m %H:%M"),
-                           anchor="e", fill=couleur_secondaire,
-                           font=("Segoe UI", 8))
-        canvas.tag_raise("event_labels")
+                canvas.create_text(x_tick, y1 + 15, text=texte_graduation, fill=couleur_secondaire,
+                                   font=police_axe, tags="history_axis_label")
+                fin_etiquette = x_tick + demi + 8
+        debut_txt, fin_txt = (borne.strftime("%d/%m %H:%M") for borne in (start, end))
+        if span and sum(police_axe.measure(texte) for texte in (debut_txt, fin_txt)) + 8 > x1 - x0:
+            debut_txt = f"{debut_txt} → {fin_txt}"
+            fin_txt = ""
+        canvas.create_text(x0, y1 + 26, text=debut_txt, anchor="nw", fill=couleur_secondaire,
+                           width=x1 - x0, font=police_axe, tags="history_axis_label")
+        if span and fin_txt:
+            canvas.create_text(x1, y1 + 26, text=fin_txt, anchor="ne", fill=couleur_secondaire,
+                               font=police_axe, tags="history_axis_label")
 
     def ouvrir_comparaison_jours():
         try:
             toutes_mesures = database.get_mesures(plante_id=plante_id, limite=-1)
+            from services.light_quality import mask_for_plant
+            toutes_mesures, _ = mask_for_plant(database, plante_id, toutes_mesures)
             tous_arrosages = database.get_arrosages_plante(plante_id, limite=200)
         except Exception:
             messagebox.showerror(vh_t("compare_days_dialog"), vh_t("history_read_failed"), parent=fenetre)
@@ -1472,6 +1628,8 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
             nonlocal toutes_mesures, tous_arrosages, jours_lookup
             try:
                 nouvelles_mesures = database.get_mesures(plante_id=plante_id, limite=-1)
+                from services.light_quality import mask_for_plant
+                nouvelles_mesures, _ = mask_for_plant(database, plante_id, nouvelles_mesures)
                 nouveaux_arrosages = database.get_arrosages_plante(plante_id, limite=200)
                 nouveaux_jours = jours_disponibles_mesures(nouvelles_mesures)
             except Exception:
@@ -1506,6 +1664,8 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
     def ouvrir_cycles_arrosage():
         try:
             toutes_mesures = database.get_mesures(plante_id=plante_id, limite=-1)
+            from services.light_quality import mask_for_plant
+            toutes_mesures, _ = mask_for_plant(database, plante_id, toutes_mesures)
             tous_arrosages = database.get_arrosages_plante(plante_id, limite=200)
         except Exception:
             messagebox.showerror(vh_t('vue_historique_text_1400'), vh_t("history_read_failed"), parent=fenetre)
@@ -1826,6 +1986,8 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
             cle_b = identite_cycle(cycles_lookup.get(cycle_b_var.get()))
             try:
                 nouvelles_mesures = database.get_mesures(plante_id=plante_id, limite=-1)
+                from services.light_quality import mask_for_plant
+                nouvelles_mesures, _ = mask_for_plant(database, plante_id, nouvelles_mesures)
                 nouveaux_arrosages = database.get_arrosages_plante(plante_id, limite=200)
                 nouveaux_cycles = calculer_cycles_arrosage(nouvelles_mesures, nouveaux_arrosages)
                 nouveau_texte = resumer_cycles_arrosage(nouvelles_mesures, nouveaux_arrosages)
@@ -1938,7 +2100,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
             return
 
         from contextlib import closing
-        from services.light_quality import configured_sensors, mask_light
+        from services.light_quality import configured_sensors, mask_light, mask_corrupted_soil
         light_policy_unavailable=False
         try:
             with closing(database.get_connection()) as connection:
@@ -1976,7 +2138,8 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
                 mesures = filtrer_mesures_jour(mesures, jour)
                 arrosages = filtrer_arrosages_jour(arrosages, jour)
                 expositions = filtrer_expositions_jour(expositions, jour)
-                light_masked,_=mask_light(mesures,light_sensor_ids)
+                soil_masked,_=mask_corrupted_soil(mesures)
+                light_masked,_=mask_light(soil_masked,light_sensor_ids)
                 if light_policy_unavailable:light_masked=[tuple(list(row[:4])+[None]+list(row[5:])) for row in mesures]
                 texte_jour = resume_moyennes_jour(light_masked, jour, arrosages)
                 texte_exposition_jour = resume_expositions_jour(light_masked, expositions)
@@ -2023,7 +2186,11 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
         arrosages_courants = list(arrosages)
         expositions_courantes = list(expositions)
 
-        mesures_courantes = list(mesures)
+        # Hide implausible light values in the usual table without discarding
+        # the other fields or changing the original rows in the database.
+        # The separate opt-in zero policy still leaves zeroes visible here.
+        mesures_courantes, _ = mask_corrupted_soil(mesures)
+        mesures_courantes, _ = mask_light(mesures_courantes, set())
         if tri_table["colonne"]:
             afficher_mesures_table(
                 sorted(
@@ -2036,14 +2203,17 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
         else:
             afficher_mesures_table(mesures_courantes)
 
-        mesures_stats, mesures_suspectes_ids = filtrer_mesures_pour_serie(mesures, serie.get())
+        mesures_soil, soil_suspect_ids = mask_corrupted_soil(mesures)
+        mesures_stats, mesures_suspectes_ids = filtrer_mesures_pour_serie(mesures_soil, serie.get())
+        if serie.get() in ('Humidité', 'Conductivité'):
+            mesures_suspectes_ids = set(mesures_suspectes_ids) | set(soil_suspect_ids)
         light_breaks=[]
         if serie.get()=='Lumière':
             from services.light_quality import split_light
             mesures_stats,light_suspects=split_light(mesures_stats,light_sensor_ids)
             if light_policy_unavailable:mesures_stats=[]
-            mesures_suspectes_ids={row[0] for row in light_suspects}
-            light_breaks=[d for row in light_suspects if (d:=vers_local_naif(row[1])) is not None]
+            mesures_suspectes_ids={row[0] for row in light_suspects} | set(soil_suspect_ids)
+            light_breaks=[d for row in mesures if row[0] in mesures_suspectes_ids if (d:=vers_local_naif(row[1])) is not None]
         points = extraire_points(mesures_stats, serie.get())
         if selection_date is not None:
             repere_graphique["index"] = next((i for i, point in enumerate(points) if point[0] == selection_date), None)
@@ -2103,7 +2273,7 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
             qualite_couleur='ORANGE'
         if mesures_suspectes_ids:
             qualite_texte += (
-                vh_t('light_zero_excluded' if serie.get()=='Lumière' else 'vue_historique_text_1838').format(v0=len(mesures_suspectes_ids))
+                vh_t('light_zero_excluded' if serie.get()=='Lumière' else 'soil_suspect_excluded').format(v0=len(mesures_suspectes_ids))
             )
             qualite_couleur = "ORANGE"
         qualite_var.set(qualite_texte)
@@ -2244,7 +2414,8 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
 
     if overview:
         # Reuse the exact history renderer, including gaps and event markers.
-        retained = {barre, resume_frame, qualite_label, lecture_label, canvas, freshness_label}
+        retained = {barre, resume_frame, qualite_label, lecture_label, canvas, freshness_label,
+                    echelle, etiquette_lecture, bouton_evenements, cadre_evenements}
         history_children = tuple(contenu.winfo_children())
         def compact():
             for child in history_children:
@@ -2261,7 +2432,16 @@ def ouvrir_historique(parent, plante_id, action_synchroniser=None, *, host=None,
         fenetre.bind('<<GruterraDataChanged>>', lambda event: fenetre.after_idle(compact), add='+')
 
     def apply_palette(new):
-        couleurs.update(graph_palette(new));actualiser()
+        couleurs.update(graph_palette(new))
+        echelle.configure(bg=couleurs["BG"], fg=couleurs["TEXT"], activebackground=couleurs["BG"],
+                          activeforeground=couleurs["TEXT"], selectcolor=couleurs["CARD"])
+        etiquette_lecture.configure(bg=couleurs["CARD"], fg=couleurs["TEXT"])
+        bouton_evenements.configure(bg=couleurs["BG"], fg=couleurs["BLUE"],
+                                    activebackground=couleurs["CARD"], activeforeground=couleurs["TEXT"])
+        cadre_evenements.configure(bg=couleurs["BG"])
+        liste_evenements.configure(bg=couleurs["CARD"], fg=couleurs["TEXT"])
+        liste_evenements.tag_configure("active_event", background=couleurs["BLUE"], foreground=couleurs["BG"])
+        actualiser()
     fenetre._gruterra_apply_palette=apply_palette
 
     return fenetre

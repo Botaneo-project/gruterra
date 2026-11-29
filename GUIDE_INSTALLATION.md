@@ -2,13 +2,13 @@
 
 Ce guide s’adresse aux personnes qui téléchargent Gruterra depuis une release GitHub, sans utiliser Git.
 
-Consulter [l’état public des versions](docs/STATUT_PUBLIC.md) : l’installateur EXE 0.1.7-dev et le ZIP 0.1.8-dev sont deux téléchargements différents.
+Consulter [le statut public](docs/STATUT_PUBLIC.md) pour distinguer téléchargement et développements locaux.
 
 ## 1. Télécharger
 
 1. Ouvrir la page GitHub du projet.
 2. Aller dans `Releases`.
-3. Pour la préversion publiée, télécharger [gruterra-0.1.8-dev-preview.zip](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip). Utiliser un dossier de test séparé ; cette préversion n’est pas proposée par la mise à jour automatique. Ne pas choisir les archives « Source code » pour suivre ce parcours.
+3. Télécharger [gruterra-0.1.8-dev-preview.zip](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip) pour un essai séparé. L’EXE 0.1.7-dev correspond à l’ancienne version ; la préversion 0.1.8-dev n’est pas proposée par la mise à jour automatique.
 4. Décompresser l’archive dans un dossier simple, par exemple :
 
 ```text

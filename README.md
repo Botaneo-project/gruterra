@@ -1,16 +1,8 @@
 # Gruterra
 
-## Télécharger la préversion publiée
+> **Candidate 0.1.9-dev du 29/11/2026 :** essai local séparé, non publié à ce stade, sans mise à jour automatique. [Notes de candidate](docs/RELEASE_NOTES_0.1.9-dev-candidate.md). Le téléchargement public 0.1.8 ci-dessous reste distinct.
 
-- [Archive ZIP 0.1.8-dev du 8 novembre 2026](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip)
-- [Notes et limites de cette préversion](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev)
-- [État des versions et des intégrations](docs/STATUT_PUBLIC.md)
-
-La 0.1.8-dev est une préversion pour une installation de test séparée ; elle n'est pas proposée par la mise à jour automatique. Extraire le ZIP puis utiliser `Installer_Gruterra.bat` et `Lancer_Demo.bat`.
-
-L'[installateur Windows 0.1.7-dev](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/Gruterra-Setup-0.1.7-dev-candidate.exe) reste disponible pour l'ancienne version : ce n'est pas un installateur 0.1.8. Les fichiers sources de cette branche, les téléchargements et les développements locaux peuvent différer.
-
-**Raspberry Pi : validation du parcours complet en cours. Zigbee : essais complémentaires nécessaires. ESP32 : collecte et aller-retour validés sur le prototype ; raccordement au stockage applicatif en cours.** Les corrections locales postérieures au 8 novembre ne sont pas incluses automatiquement dans le ZIP publié. Le partage communautaire reste désactivé.
+> **État vérifié le 29/11/2026 :** préversion publique **v0.1.8-dev du 8 novembre** ; les corrections locales plus récentes ne sont pas toutes publiées. L’EXE 0.1.7-dev installe l’ancienne version. Le ZIP 0.1.8-dev est destiné à un essai séparé, sans mise à jour automatique. [Statut public](docs/STATUT_PUBLIC.md).
 
 English entry point: [README_EN.md](README_EN.md) · Demo guide: [GUIDE_DEMO_EN.md](GUIDE_DEMO_EN.md)
 

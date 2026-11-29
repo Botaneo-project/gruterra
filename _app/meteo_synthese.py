@@ -48,24 +48,24 @@ def dessiner_picto(parent,cle,couleur,fond):
     c.pack(side='left',padx=(0,5))
     def line(*points,**kw):c.create_line(*points,fill=couleur,width=2,**kw)
     if cle=='temperature':
-        c.create_oval(9,17,21,27,outline=couleur,width=2)
-        c.create_rectangle(12,3,18,20,outline=couleur,width=2)
-        line(15,9,15,22)
+        c.create_oval(9,16,21,24,outline=couleur,width=2)
+        c.create_rectangle(12,4,18,18,outline=couleur,width=2)
+        line(15,9,15,20)
     elif cle=='humidite':
-        c.create_polygon(15,2,6,16,7,23,15,27,23,23,24,16,fill='',outline=couleur,width=2,smooth=True)
+        c.create_polygon(15,3,6,15,7,22,15,25,23,22,24,15,fill='',outline=couleur,width=2,smooth=True)
     elif cle=='pression':
-        c.create_arc(3,3,27,27,start=0,extent=180,style='arc',outline=couleur,width=3)
-        line(3,16,27,16);line(15,15,22,7)
-        for x,y in ((6,9),(15,4),(24,9)):line(x,y,x,y+3)
-        c.create_oval(12,12,18,18,fill=couleur,outline=couleur)
+        c.create_arc(5,5,25,25,start=-35,extent=250,style='arc',outline=couleur,width=2)
+        line(9,21,21,21)
+        line(15,16,20,10)
+        c.create_oval(13,14,17,18,fill=couleur,outline=couleur)
     elif cle=='co2':
         line(8,10,22,18);line(8,18,22,10)
         for x,y in ((7,14),(23,7),(23,22)):
             c.create_oval(x-4,y-4,x+4,y+4,fill=fond,outline=couleur,width=2)
     elif cle=='bruit':
-        c.create_polygon(3,10,9,10,16,4,16,25,9,19,3,19,fill='',outline=couleur,width=2)
-        c.create_arc(13,7,25,22,start=-65,extent=130,style='arc',outline=couleur,width=2)
-        c.create_arc(12,2,30,27,start=-60,extent=120,style='arc',outline=couleur,width=2)
+        c.create_polygon(4,10,9,10,15,5,15,23,9,18,4,18,fill='',outline=couleur,width=2)
+        c.create_arc(12,9,22,19,start=-60,extent=120,style='arc',outline=couleur,width=2)
+        c.create_arc(10,4,26,24,start=-55,extent=110,style='arc',outline=couleur,width=2)
     elif cle.startswith('pluie'):
         c.create_oval(8,3,23,17,outline=couleur,width=2);line(4,16,27,16)
         for x in (8,16,24):line(x,20,x-3,26)

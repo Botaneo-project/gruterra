@@ -1,16 +1,14 @@
 # Gruterra
 
-## Download the published preview
+> **0.1.9-dev candidate, 29 November 2026:** separate local trial, not published yet; automatic updates disabled. [Candidate notes](docs/RELEASE_NOTES_0.1.9-dev-candidate.md). The public 0.1.8 download below is distinct.
 
-- [0.1.8-dev ZIP published on 8 November 2026](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip)
-- [Release notes and limitations](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev)
-- [Version and integration status](docs/STATUT_PUBLIC.md)
+> **Verified 29 November 2026:** public preview **v0.1.8-dev, 8 November**; later local fixes are not all published. The 0.1.7-dev EXE installs the older version. The 0.1.8-dev ZIP is for a separate test installation, not an automatic update. [Public status](docs/STATUT_PUBLIC.md).
 
-0.1.8-dev is a preview for a separate test installation; automatic updates do not offer it. Extract the ZIP, then use `Installer_Gruterra.bat` and `Lancer_Demo.bat`.
+Gruterra is a local plant monitoring app. It brings together plants, Mi Flora / Flower Care readings, sensor history, watering logs, reminders, local weather context and early watering-cycle analysis.
 
-The [0.1.7-dev Windows installer](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/Gruterra-Setup-0.1.7-dev-candidate.exe) remains available for the older version: it does not install 0.1.8. Branch source files, downloads and local development may differ.
+The project started from a practical need: not only seeing sensor values, but understanding what happens to a plant over time. For example: did watering actually increase moisture near the sensor? How long did it take to return to the starting level? Was a bright day a real exposure period or only a short light spike?
 
-**Raspberry Pi: end-to-end validation ongoing. Zigbee: further testing needed. ESP32: collection and round-trip transfer validated on the prototype; application database integration ongoing.** Local changes made after 8 November are not automatically included in the published ZIP. Community sharing remains disabled.
+> Official project name: **Gruterra**. Some files, environment variables, Raspberry services and paths still keep the historical technical name `botaneo` for compatibility with existing installations.
 
 ## Language status
 

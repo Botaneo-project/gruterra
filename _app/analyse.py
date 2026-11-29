@@ -17,6 +17,8 @@ def analyser_plante(plante_id):
         raise ValueError(_tr('analyse_text_15'))
 
     mesures = database.get_mesures()
+    from services.light_quality import mask_corrupted_soil
+    mesures, _ = mask_corrupted_soil(mesures)
 
     mesures = [
         mesure

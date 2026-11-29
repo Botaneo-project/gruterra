@@ -5,7 +5,6 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 import unittest
-import sqlite3
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'_app'))
@@ -31,9 +30,7 @@ class ComparisonWindowTests(unittest.TestCase):
     def fixture(self, stack, language='fr', dark=False):
         stack.enter_context(utiliser_langue(language))
         stack.enter_context(patch.object(history,'theme_actuel',return_value=history_palette(dark)))
-        # In-memory policy DB: no real DB access and default policy remains readable.
-        stack.enter_context(patch.object(database,'get_connection',side_effect=lambda:sqlite3.connect(':memory:')))
-        stack.enter_context(patch.object(database,'get_capteurs',return_value=[]))
+        stack.enter_context(patch.object(database,'get_connection',side_effect=AssertionError('real database forbidden')))
         stack.enter_context(patch.object(database,'get_plante',return_value=(1,'Fictional plant')))
         rows=[(1,'2026-10-15T09:00:00',23,20,100,50,'',1),
               (2,'2026-10-15T10:00:00',24,25,200,50,'',1),

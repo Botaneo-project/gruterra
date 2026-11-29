@@ -920,6 +920,8 @@ def analyser_tendance_humidite(plante_id):
         plante_id=plante_id,
         limite=80
     )
+    from services.light_quality import mask_corrupted_soil
+    mesures, _ = mask_corrupted_soil(mesures)
 
     points = []
 
@@ -1271,6 +1273,8 @@ def analyser_cycle_arrosage(plante_id):
         date_arrosage_suivant = sessions[1].get("date_debut")
 
     mesures = database.get_mesures(plante_id=plante_id, limite=-1)
+    from services.light_quality import mask_corrupted_soil
+    mesures, _ = mask_corrupted_soil(mesures)
     points_avant = []
     points_apres = []
     for mesure in mesures:
@@ -1417,6 +1421,8 @@ def analyser_apres_arrosage(plante_id):
     # La limite historique de 200 créait un écart avec le résumé exporté,
     # qui comptait bien toutes les mesures depuis le dernier arrosage.
     mesures = database.get_mesures(plante_id=plante_id, limite=-1)
+    from services.light_quality import mask_corrupted_soil
+    mesures, _ = mask_corrupted_soil(mesures)
     points = []
     for mesure in mesures:
         date_heure = mesure[1]
@@ -1429,7 +1435,7 @@ def analyser_apres_arrosage(plante_id):
                 date_mesure = date_mesure.astimezone().replace(tzinfo=None)
         except (TypeError, ValueError):
             continue
-        if date_mesure >= date_arrosage:
+        if date_arrosage <= date_mesure <= maintenant:
             try:
                 points.append((date_mesure, float(humidite)))
             except (TypeError, ValueError):
@@ -1533,7 +1539,22 @@ def analyser_apres_arrosage(plante_id):
             "fond": LIGHT_ORANGE
         }
 
-    if derniere_humidite < 25 and heures_depuis >= 24:
+    # A fall below a fixed threshold is not a return to the pre-watering
+    # baseline. Require a recent same-sensor baseline and sustained evidence.
+    from services.suivi_arrosage_alertes import retour_durable
+    sensors = {m[7] for m in mesures if len(m) > 7 and m[7] is not None
+               and _date_locale_depuis_mesure(m[1]) is not None
+               and date_arrosage - timedelta(hours=24) <= _date_locale_depuis_mesure(m[1]) <= maintenant}
+    apres_session = [point for point in points if point[0] > date_fin_session]
+    baseline_ok = derniere_avant and (date_arrosage - derniere_avant[0]).total_seconds() <= 24 * 3600
+    values_by_time = {}
+    for at, value in apres_session:
+        values_by_time.setdefault(at, set()).add(value)
+    conflicts = sum(len(values) > 1 for values in values_by_time.values())
+    retour = retour_durable({'soil_before': derniere_avant if baseline_ok else None,
+                             'peak': max(apres_session, key=lambda p: p[1]) if apres_session else None,
+                             'soil_points': apres_session, 'conflicts': conflicts}, maintenant) if len(sensors) == 1 else {'state': 'insufficient'}
+    if retour['state'] == 'sustained':
         return {
             "niveau": "ok",
             "titre": t('post_watering_status_11'),
@@ -4465,8 +4486,8 @@ def afficher_synthese_netatmo(parent):
             ('temperature', 'temperature', ' °C', ORANGE),
             ('interface_text_2665', 'humidite', ' %', GREEN),
             ('interface_text_4456', 'pression', ' hPa', BLUE),
-            ('interface_text_4463', 'pluie_1h', ' mm', BLUE),
-            ('weather_rain_24h', 'pluie_24h', ' mm', BLUE),
+            ('weather_rain_period_1h', 'pluie_1h', ' mm', BLUE),
+            ('weather_rain_period_24h', 'pluie_24h', ' mm', BLUE),
             ('wind', 'vent', ' km/h', BLUE),
             ('interface_text_4488', 'rafale', ' km/h', BLUE),
             ('interface_text_4495', 'direction_vent', '°', TEXT),
@@ -5467,6 +5488,7 @@ def texte_a_propos(verifier_distant=False):
         t('about_toolbar_more'),
         t('about_weather_compact'),
         t('about_environment_history'),
+        t('about_history_chart'),
         t('interface_text_5433'),
         t('interface_text_5415'),
         '',
@@ -7258,9 +7280,11 @@ def generer_texte_analyse_plante(plante_id):
         lignes.append("")
 
     try:
-        from services.light_quality import mask_for_plant
+        from services.light_quality import mask_for_plant, mask_corrupted_soil
+        _, soil_excluded = mask_corrupted_soil(mesures)
         mesures_export,light_excluded=mask_for_plant(database,plante_id,mesures)
         if light_excluded:lignes.append(t('light_zero_export_excluded').format(count=len(light_excluded)))
+        if soil_excluded:lignes.append(t('soil_suspect_export_excluded').format(count=len(soil_excluded)))
     except Exception:
         mesures_export=[tuple(list(row[:4])+[None]+list(row[5:])) for row in mesures]
         lignes.append(t('light_zero_policy_unavailable'))
@@ -7278,9 +7302,9 @@ def generer_texte_analyse_plante(plante_id):
         debut_session = date_debut_session_iso(derniere_session) if derniere_session else dernier_arrosage[2]
         date_arrosage = _date_locale_depuis_mesure(debut_session)
         if date_arrosage:
-            _ajouter_resume_export(lignes, t('interface_text_7077'), _resume_mesures_export(mesures, date_arrosage))
+            _ajouter_resume_export(lignes, t('interface_text_7077'), _resume_mesures_export(mesures_export, date_arrosage))
             autour = []
-            for mesure in mesures:
+            for mesure in mesures_export:
                 date = _date_locale_depuis_mesure(mesure[1])
                 if date and date_arrosage - timedelta(hours=8) <= date <= date_arrosage + timedelta(hours=6):
                     autour.append((date, mesure))
@@ -7782,8 +7806,12 @@ def construire_alertes(plantes, *, inclure_globales=True):
                                    t("alerts_data_unavailable_detail"))
                 contexte_arrosage = contextes_arrosage.get(capteur[0])
                 if contexte_arrosage:
+                    detail_contexte = contexte_arrosage["detail"]
+                    bouton_sync = globals().get('sync_button')
+                    if bouton_sync is not None and str(bouton_sync['state']) == 'disabled':
+                        detail_contexte += ' ' + t('watering_context_sync_pending')
                     ajouter_alerte(alertes, contexte_arrosage["niveau"],
-                                   t("watering_context_title").format(plant=nom), contexte_arrosage["detail"])
+                                   t("watering_context_title").format(plant=nom), detail_contexte)
                 elif detail_humidite:
                     ajouter_alerte(alertes, "attention", t("alerts_low_soil_title").format(plant=nom),
                                    detail_humidite)

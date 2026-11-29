@@ -12,17 +12,23 @@ def render(parent, items, palette, *, title, subtitle, format_date,
     tk.Label(frame, text=title, bg=card, fg=palette['GREEN'], font=('Segoe UI', 12, 'bold'), anchor='w').pack(fill='x', padx=12, pady=(9, 3))
     grid = tk.Frame(frame, bg=card); grid.pack(fill='x', padx=8)
     tiles = []
+    labels = []
     for item in items:
         info = item['info']; color = item['color'] if info['etat']=='ok' else muted
         tile = tk.Frame(grid, bg=bg)
-        icon = tk.Frame(tile, bg=bg); icon.pack(side='left', padx=(8, 2), pady=4)
+        icon = tk.Frame(tile, bg=bg); icon.pack(side='left', padx=(6, 0))
         dessiner_picto(icon, info['cle'], color, bg)
-        content = tk.Frame(tile, bg=bg); content.pack(side='left', fill='x', expand=True, padx=(0, 6), pady=3)
+        content = tk.Frame(tile, bg=bg); content.pack(side='left', fill='x', expand=True, padx=(0, 6), pady=1)
         label = str(item['title']).lstrip()
-        while label and not label[0].isalnum(): label=label[1:]
-        tk.Label(content, text=label, bg=bg, fg=muted, font=('Segoe UI', 9), anchor='w').pack(fill='x')
-        value = tk.Label(content, text=info['texte'], bg=bg, fg=color, font=('Segoe UI', 13, 'bold') if info['etat']=='ok' else ('Segoe UI', 9), anchor='w')
+        while label and not label[0].isalnum():
+            label = label[1:]
+        labels.append(label)
+        value = tk.Label(content, text=info['texte'], bg=bg, fg=fg if info['etat'] == 'ok' else muted, font=('Segoe UI', 13, 'bold') if info['etat']=='ok' else ('Segoe UI', 9), anchor='w')
         value.pack(fill='x')
+        caption = tk.Label(content, text=label, bg=bg, fg=muted, font=('Segoe UI', 9),
+                           anchor='w', justify='left', width=1)
+        caption.pack(fill='x')
+        caption.bind('<Configure>', lambda event: event.widget.configure(wraplength=max(1, event.width - 4)))
         tiles.append(tile)
     layout = [None]
     def reflow(event=None):
@@ -52,13 +58,28 @@ def render(parent, items, palette, *, title, subtitle, format_date,
         else: details.pack_forget()
         toggle.configure(text=t('weather_details_hide') if expanded[0] else t('weather_details_show'))
     toggle.configure(command=toggle_details)
-    lines = [subtitle]
-    for item in items:
-        info=item['info']; parts=[str(item['title']), info['texte']]
-        if info.get('source'): parts.append(t('weather_measurement_source').format(source=info['source']))
-        if info.get('date'): parts.append(t('weather_measurement_time').format(date=format_date(info['date'])))
-        if info.get('explication'): parts.append(info['explication'])
-        lines.append(' · '.join(parts))
+    lines = [subtitle, t('weather_rain_period_help')]
+    groups = {}
+    for index, (item, label) in enumerate(zip(items, labels)):
+        info = item['info']
+        source, date = info.get('source'), info.get('date')
+        # Share displayed provenance only when both fields are available and equal.
+        key = (source, date) if source and date else (index,)
+        if key not in groups:
+            heading = []
+            if source:
+                heading.append(t('weather_measurement_source').format(source=source))
+            if date:
+                heading.append(t('weather_measurement_time').format(date=format_date(date)))
+            groups[key] = (heading, [])
+        parts = [label, info['texte']]
+        if info.get('explication'):
+            parts.append(info['explication'])
+        groups[key][1].append(' · '.join(parts))
+    for heading, measurements in groups.values():
+        if heading:
+            lines.append(' · '.join(heading))
+        lines.append('  •  '.join(measurements))
     lines.append(history_scope)
     description = tk.Label(details, text='\n'.join(lines), bg=card, fg=fg, justify='left', anchor='w', wraplength=700)
     description.pack(fill='x')

@@ -110,8 +110,26 @@ La démo doit utiliser sa base fictive isolée. Les contrôles actuels utilisent
 
 Inventaire : la version du capteur et sa date de lecture sont maintenant affichées lorsqu’elles existent dans le cache local. Elles ne prouvent pas un contact récent ni la disponibilité d’une mise à jour. La démo ne lit pas ce cache privé.
 
-## Prototype ESP32 séparé
+## Pilote météo locale · Synthèse PC
 
-Le prototype expérimental de relais ESP32 utilise une configuration explicite du capteur, un récepteur HTTPS et une base d’essai dédiée. Il est indépendant des collectes PC et Raspberry existantes ; il n’importe aucun relevé dans la base principale. Son accès et son stockage sont facultatifs. En cas d’absence de configuration, il ne doit pas collecter ; en cas de perte réseau, les relevés non confirmés restent en attente sur la carte. Ne jamais faire fonctionner deux collecteurs sur un même capteur sans coordination explicite.
+L’affichage utilise Tkinter, les traductions locales et les résultats existants par mesure. Aucun nouvel accès réseau, équipement, réglage ou stockage réel. Le regroupement des métadonnées exige source et date communes. Une date différente garde son propre en-tête et une date absente reste omise. Sans stations, la prévision de repli existante reste disponible. Valeur nulle et valeur manquante restent distinctes. Le lanceur de démo crée un cache fictif seulement si le fichier est absent. Les erreurs de récupération et la reprise restent gérées par le cache météo existant. Le composant isolé est vérifié sous Windows en FR/EN, clair/sombre et fenêtre réduite. Le parcours complet de la démo reste à vérifier après intégration.
 
-Les tests du récepteur emploient une base et des mesures fictives. L’essai matériel de trois jours ne prouve pas la stabilité générale ; la version dépersonnalisée du prototype compile avec une adresse fictive et reste à valider sur carte. La configuration, les clés, le Wi-Fi, les adresses réelles et les journaux privés ne font pas partie du dépôt. Voir experimental/esp32/README.md.
+## Graphique d’historique · Repères et échelle
+
+Le tracé Tkinter utilise les mêmes mesures, arrosages et périodes d’exposition que l’historique. Le zoom est local à la vue et change uniquement le dessin. Le panneau d’événements est en lecture seule et réutilise la période filtrée. Sans mesure, le tracé l’indique et les événements existants restent consultables. Sans événement, le bouton est grisé. Les lacunes de la courbe et la reprise après erreur de lecture continuent de suivre l’historique. Aucune configuration, dépendance ou source réseau supplémentaire. Démo fictive et essais du composant Windows en FR/EN, clair/sombre et fenêtre réduite. Le démarrage complet reste à vérifier lors de l’intégration.
+
+Le trait est anticrénelé via Pillow, déjà requis par le projet. Sans Pillow, en cas d’échec Tkinter ou sur un tracé trop grand, le trait natif reste disponible. Le cache d’image vit seulement dans la vue et se renouvelle quand le tracé ou les couleurs changent.
+
+La sélection est conservée au rafraîchissement si le même événement est identifiable sans ambiguïté. La sélection d’un événement utilise son horodatage local et les mêmes coordonnées que les repères du tracé. Elle est réinitialisée si l’événement disparaît ou si son identification devient ambiguë. Sans relevés, la sélection de ligne reste possible. Aucun accès supplémentaire aux données.
+
+Échap ou un second clic dans la liste retire le repère d’événement sans modifier le relevé sélectionné. Lorsque la liste est sans sélection, Échap conserve le comportement standard. Vérifié avec la liste et le tracé Tkinter en FR/EN et clair/sombre.
+
+
+## Validation des trames HHCC — 25 novembre 2026
+
+Décodeurs PC/Pi et import manuel : validation sans réseau, catalogue ni SDK HHCC. Blocs vides, bornes physiques et ordre des compteurs contrôlés ; lecture historique avant le direct. En cas de rejet, arrêt partiel et brut dans le résultat erreur, sans acquittement destructif. Pas de quarantaine durable générale à ce stade. La trame extrême confirmée invalide est masquée dans les copies analytiques, sans écriture en base. Zéro seul conservé. 13 tests hors ligne ; aucun nouveau test matériel ni déploiement Pi/ESP32. Voir AUDIT_HHCC_2026-11-25.md pour les dépendances, limites et suites.
+
+
+## Stabilité des onglets plante — 27 novembre 2026
+La zone de contenu conserve sa taille allouée au lieu de la propager depuis la vue courante. Les positions verticales en pixels sont mémorisées en mémoire par plante et par vue, puis restaurées après le placement du contenu. Pas de fichier de configuration ni d'écriture de mesures. Sans position mémorisée, départ en haut ; en cas de réduction du contenu, Tk limite à la zone disponible. Les rappels différés vérifient que la page est toujours active. Les formulaires exposent leur canvas de défilement au conteneur, sans changer leurs contrôles natifs.
+Démo : mêmes composants et données fictives. Essais Tkinter en FR/EN, clair/sombre, 900x720 et 640x540, changement de plante, retours entre historique/lumière et navigation rapide. Vingt tests de navigation existants et un test de stabilité ont réussi ; le cas ciblé a été répété en fenêtre réduite. Aucun accès matériel ni synchronisation. À propos FR/EN inchangés : aucune fonction ni dépendance nouvelle annoncée. Les positions ne sont pas conservées après fermeture de l'espace plantes ou de l'application.

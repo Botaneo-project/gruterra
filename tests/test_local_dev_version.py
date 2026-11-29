@@ -17,12 +17,7 @@ class LocalDevelopmentVersionTests(unittest.TestCase):
         for remote,expected in (('0.1.7-dev','locale_plus_recente'),('0.1.8-dev','a_jour'),('0.1.8','version_stable_disponible'),('0.1.9-dev','mise_a_jour_disponible')):
             status=update.comparer_versions('0.1.8-dev',remote)
             self.assertEqual(status['statut'],expected);self.assertFalse(status['application_autorisee'])
-    def test_published_manifest_cannot_downgrade_development(self):
+    def test_development_manifest_cannot_offer_an_archive(self):
         data=json.loads((ROOT/'version_manifest.json').read_text(encoding='utf-8'))
-        local=(ROOT/'VERSION').read_text().strip()
-        result=update.comparer_versions(local,data['version'])
-        self.assertIn(result['statut'],('locale_plus_recente','a_jour'))
-        self.assertFalse(result['application_autorisee'])
-        if data.get('mise_a_jour_automatique'):
-            self.assertTrue(data.get('archive_url','').startswith('https://'))
-            self.assertRegex(data.get('sha256',''),r'^[0-9a-fA-F]{64}$')
+        self.assertEqual(data['version'],(ROOT/'VERSION').read_text().strip())
+        self.assertFalse(data['mise_a_jour_automatique']);self.assertEqual(data['archive_url'],'');self.assertEqual(data['sha256'],'')

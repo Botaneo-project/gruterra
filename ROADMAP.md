@@ -18,3 +18,11 @@ La 0.1.8-dev locale rassemble navigation intégrée, journal photo, accueil comp
 Restauration guidée, approfondissement des cycles d’arrosage, comparaison prudente des matériels et raccordement au site après accord sur les contrats. Les contributions restent désactivées.
 
 Les changements locaux, le code GitHub et les téléchargements ne doivent jamais être présentés comme un seul état identique. Voir [le point de version](docs/ETAT_VERSION_0.1.8_DEV.md).
+
+## Piste : comptes web et collecte ESP32 — 22 novembre 2026
+
+Possibilité à étudier, sans lancement ni engagement de réalisation : permettre à des utilisateurs sans ordinateur de consulter et gérer leurs plantes depuis un téléphone via un compte Gruterra, avec collecte par ESP32 configuré pour leur Wi-Fi. Premier périmètre envisagé : quelques amis invités.
+
+Avant tout pilote : préciser carte configurée ou appareil fini fourni sous le nom Gruterra ; vérifier les obligations applicables au matériel radio et au service hébergé, la protection des données, les accès séparés, les sauvegardes, la suppression de compte et la gestion des relevés différés. Ne pas supposer une exemption réglementaire au seul motif de la gratuité ou du cercle amical. Prévoir un identifiant révoquable par appareil et conserver les identifiants Wi-Fi sur l'appareil, sans collecte serveur inutile.
+
+Cette piste est indépendante des correctifs graphiques et de la collecte locale existante. Aucune fonctionnalité ni service activé par cette note.

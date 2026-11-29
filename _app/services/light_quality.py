@@ -1,6 +1,10 @@
-"""Opt-in per-sensor light quality policy; never alters raw observations."""
+"""Light quality for analysis; never alters raw observations."""
 import math
 import sqlite3
+
+# Conservative sanity limit, not a sensor specification or a calibration.
+# Values above this limit are implausible for ambient light; keep the raw row.
+MAX_PLAUSIBLE_LUX = 10_000_000
 
 
 def configured_sensors(connection,plant_id):
@@ -22,12 +26,19 @@ def set_policy(connection,plant_id,sensor_id,enabled):
 def is_suspect(row,sensor_ids):
     try:
         value=row[4]
-        return row[7] in sensor_ids and not isinstance(value,bool) and value is not None and math.isfinite(float(value)) and float(value)==0
-    except (ValueError,TypeError,IndexError):return False
+        if value is None:
+            return False
+        if isinstance(value, bool):
+            return True
+        number = float(value)
+        if not math.isfinite(number) or number < 0 or number > MAX_PLAUSIBLE_LUX:
+            return True
+        return number == 0 and row[7] in sensor_ids
+    except (ValueError,TypeError,IndexError,OverflowError):return True
 
 
 def split_light(rows,sensor_ids):
-    """Separate only rows with zero light; preserve the original records."""
+    """Separate suspect light readings; preserve the original records."""
     valid=[];suspects=[]
     for row in rows:
         (suspects if is_suspect(row,sensor_ids) else valid).append(row)
@@ -35,7 +46,7 @@ def split_light(rows,sensor_ids):
 
 
 def mask_light(rows,sensor_ids):
-    """Make analysis-only copies: zero lux becomes missing, all else survives."""
+    """Make analysis-only copies: suspect light becomes missing."""
     result=[];suspects=[]
     for row in rows:
         if is_suspect(row,sensor_ids):
@@ -44,9 +55,60 @@ def mask_light(rows,sensor_ids):
     return result,suspects
 
 
+def mask_corrupted_soil(rows):
+    """Conservatively mask soil readings from a clearly corrupted frame.
+
+    This is not a rule that zero humidity or low conductivity is invalid.
+    Both must coincide with an implausibly high light reading in the same row.
+    """
+    from datetime import datetime
+    rows = list(rows)
+    peers = {}
+    for row in rows:
+        try:
+            raw = row[6]
+            if not isinstance(raw, str) or len(bytes.fromhex(raw)) != 16:
+                continue
+            key = (row[7], raw[:8].lower())
+            peers.setdefault(key, []).append(row)
+        except (ValueError, TypeError, IndexError):
+            continue
+    result = []
+    suspects = []
+    for row in rows:
+        try:
+            extreme = (float(row[4]) > MAX_PLAUSIBLE_LUX and
+                       float(row[3]) == 0 and 0 <= float(row[5]) <= 4)
+            duplicate = False
+            raw = row[6]
+            if float(row[3]) == 0 and isinstance(raw, str) and len(bytes.fromhex(raw)) == 16:
+                when = datetime.fromisoformat(row[1])
+                for other in peers.get((row[7], raw[:8].lower()), ()):
+                    if other[0] == row[0] or other[3] is None or float(other[3]) < 5:
+                        continue
+                    if abs((datetime.fromisoformat(other[1]) - when).total_seconds()) <= 60:
+                        duplicate = True
+                        break
+            corrupted = extreme or duplicate
+        except (ValueError, TypeError, IndexError, OverflowError):
+            corrupted = False
+        if corrupted:
+            copied = list(row)
+            copied[3] = copied[4] = copied[5] = None
+            if extreme:
+                copied[2] = None  # HHCC confirms this entire historical frame is invalid.
+            result.append(tuple(copied))
+            suspects.append(row[0])
+        else:
+            result.append(row)
+    return result, suspects
+
+
 def mask_for_plant(database,plant_id,rows):
     """Apply configured policy without creating schema or changing observations."""
     from contextlib import closing
     with closing(database.get_connection()) as connection:
         ids=configured_sensors(connection,plant_id)
-    return mask_light(rows,ids)
+    soil_masked, soil_suspects = mask_corrupted_soil(rows)
+    masked, light_suspects = mask_light(soil_masked,ids)
+    return masked, list(dict.fromkeys(soil_suspects + light_suspects))

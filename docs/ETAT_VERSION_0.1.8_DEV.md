@@ -1,14 +1,8 @@
-# État de la 0.1.8-dev
+# État de la 0.1.8-dev — vérification du 29 novembre 2026
 
-## État de publication — 8 novembre 2026
+La préversion du 8 novembre est publiée ; voir [le statut public](STATUT_PUBLIC.md). Les sections ci-dessous conservent les constats historiques : leurs mentions « non publié » et « publication connue » décrivent leur date de rédaction, pas l’état actuel.
 
-Cette version de développement rassemble les évolutions de l'application Windows. Les fonctionnalités ont fait l'objet de tests locaux, dont 523 tests isolés et des essais de navigation et d'interface ; la campagne complète et le nouvel installateur sur une VM vierge restent à vérifier. Une mise à jour simulée depuis le code du tag 0.1.7 a préservé des données fictives ; le parcours depuis l'archive officielle reste à vérifier.
-
-**Raspberry Pi : en cours de validation.** L'installation neuve complète et la restauration de bout en bout ne sont pas encore validées ; les composants ont été essayés séparément. Ne pas remplacer une installation existante sur la seule foi de cette version.
-
-**ESP32 : expérimental.** Le prototype est isolé de la base de production et son essai matériel n'est pas terminé. Les capteurs Zigbee nécessitent également des validations complémentaires.
-
-Les résultats ci-dessous sont historiques et ne constituent pas une validation complète de cette candidate.
+## Archives des constats d’octobre
 
 ## Résultat confirmé en VM — 30/10/2026
 

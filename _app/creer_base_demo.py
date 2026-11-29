@@ -164,9 +164,9 @@ def creer_base_demo(force: bool = True) -> Path:
         ancien_arrosage = now - timedelta(days=8, hours=2)
         # Keep a fictional split session inside the alert follow-up window.
         arrosage_recent_1 = now - timedelta(days=1, hours=2)
-        arrosage_recent_2 = arrosage_recent_1 + timedelta(minutes=35)
+        arrosage_recent_2 = arrosage_recent_1 + timedelta(minutes=8)
         sortie_balcon = now - timedelta(days=1, hours=5)
-        retour_balcon = sortie_balcon + timedelta(hours=2, minutes=15)
+        retour_balcon = arrosage_recent_1 - timedelta(minutes=4)
 
         def lumiere_interieure(date: datetime, base: float = 220) -> float:
             if not 7 <= date.hour <= 20:

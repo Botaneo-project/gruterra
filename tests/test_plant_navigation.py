@@ -109,7 +109,7 @@ class NavigationUiTests(unittest.TestCase):
                     try:
                         for view in ('history','light','sensors','watering','summary'):
                             workspace.show(view);window.update()
-                            self.assertFalse(any(isinstance(w,tk.Toplevel) for w in walk(window)))
+                            self.assertFalse([(str(w),w.title()) for w in walk(window) if isinstance(w,tk.Toplevel)], (view,language,dark))
                             workspace.move(1);window.update();self.assertEqual(workspace.selection.view,view)
                             self.assertTrue(workspace.choice.winfo_ismapped())
                             workspace.move(-1)

@@ -1,12 +1,14 @@
+# Statut / Status — 29 November 2026
+
+The 8 November 0.1.8-dev preview is published; later local changes may be absent from that ZIP. [Public status](docs/STATUT_PUBLIC.md).
+
 # Try Gruterra without hardware
 
-> **Download:** use the [0.1.8-dev preview ZIP](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev) in a separate test folder. The 0.1.7-dev EXE installs the older version. [Version status](docs/STATUT_PUBLIC.md).
-
-Documentation checked on 29 November 2026. The 8 November 0.1.8-dev preview is published; later local changes may not be included. [Public status](docs/STATUT_PUBLIC.md).
+This local guide may describe changes newer than the published 8 November preview.
 
 ## Start
 
-Download and extract a verified project archive, run Installer_Gruterra.bat, then Lancer_Demo.bat. Python and dependencies are required; the installer can prepare them. An older installer candidate was tried in a VM without Python; that does not validate a new installer or upgrade. See [installation](GUIDE_INSTALLATION.md).
+Download and extract a verified project archive, run Installer_Gruterra.bat, then Lancer_Demo.bat. Python and dependencies are required; the installer can prepare them. An older installer candidate was tried in a VM without Python; a new installer and upgrade still require separate validation. See [installation](GUIDE_INSTALLATION.md).
 
 The demo uses fictional plants and readings, separate settings and caches, and simulated discovery. It does not contact sensors, Home Assistant, Netatmo or the Raspberry, and never contributes data. Existing demo experiments are not automatically reset.
 
@@ -107,3 +109,19 @@ The associated Environment panel displays a VPD chart using two fictional days. 
 
 ### Sensor inventory
 Under Add sensor, open Sensor inventory. Search, filters, private export and indicative comparison are available. PC record status does not indicate collector status. Exported addresses are private. Existing demo databases are not reset.
+
+On the home screen, the fictional station reports a measured 1-hour total of 0 mm and an unavailable 24-hour total. In “Sources and readings”, values with matching source and time metadata are grouped. The fictional pressure reading has its own timestamp.
+
+### History chart markers
+
+Open the demo Crassula history for all dates and select a reading. The selected and latest readings appear above the chart. Open “Show events” for the times and details of the two close waterings and the return from the balcony. The default moisture axis is 0–100% for readings in that range. “Zoom vertical scale” helps read small changes. Turn it off when comparing charts on the same scale. Existing demos retain their events.
+
+Pillow antialiases the chart line while keeping the readings and gaps in place.
+
+In the history event list, click a row or select it with the arrow keys to highlight its time on the chart.
+
+With focus in the event list, press Escape or click the same event again to clear the event highlight while keeping the selected reading.
+
+
+### Check plant-view stability
+In the fictional demo, scroll History, switch to Light and return. Navigation stays fixed and each view restores its scroll position. Another plant has an independent position. Repeat in light/dark, FR/EN and a narrow window.

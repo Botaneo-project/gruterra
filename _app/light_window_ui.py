@@ -114,6 +114,7 @@ def open_window(parent, plant_id, palette=None, *, host=None, on_close=None, nav
     outer = frame(win)
     outer.pack(fill='both', expand=True)
     scroll_canvas = tk.Canvas(outer, bg=colors['BG'], highlightthickness=0)
+    win._gruterra_scroll_canvas = scroll_canvas
     vertical = ttk.Scrollbar(outer, orient='vertical', command=scroll_canvas.yview)
     vertical.pack(side='right', fill='y')
     scroll_canvas.pack(side='left', fill='both', expand=True)

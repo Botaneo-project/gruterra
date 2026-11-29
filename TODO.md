@@ -214,7 +214,7 @@ L’exemple du collecteur comprend désormais interval_seconds et l’installati
 
 - [ ] Historique Flower Care : correctif de reprise préparé pour les sources locales ; comparer avec l'installation Raspberry effective, sauvegarder et tester le déploiement avant activation. Les cinq tests simulés passent ; aucune collecte réelle ni écriture sur capteur effectuée.
 
-- [x] Correctif de reprise historique déployé sur une installation de test après sauvegarde ; tests de coupure et échec de stockage simulés, non équivalents à une coupure matérielle réelle.
+- [x] 06/11/2026 : correctif de reprise historique déployé sur le Raspberry botaneo-pi après sauvegarde des deux fichiers. Service actif et cycle de contrôle terminé : 202/202, 271/271 et 164/164 entrées ; aucune erreur signalée. Tests de coupure et échec de stockage simulés seulement ; ne prouvent pas une coupure matérielle réelle.
 
 
 ## Inventaire des capteurs
@@ -223,9 +223,26 @@ Inventaire PC consultatif, export privé et comparaison indicative installés. R
 
 Inventaire : la version du capteur et sa date de lecture sont maintenant affichées lorsqu’elles existent dans le cache local. Elles ne prouvent pas un contact récent ni la disponibilité d’une mise à jour. La démo ne lit pas ce cache privé.
 
-## Candidate 0.1.8-dev — préparation du 8 novembre 2026
+## Pilote · Météo locale
 
-- [ ] Réviser les fichiers réconciliés, tests et exemples avant toute publication ; la candidate isolée n’est pas une release.
-- [ ] Tester la mise à jour 0.1.7 → 0.1.8, les sauvegardes, la restauration et le retour arrière sur données fictives.
-- [ ] Valider le parcours Raspberry complet sur une carte séparée et ne pas activer plusieurs collecteurs sur le même capteur.
-- [ ] Maintenir le prototype ESP32 expérimental, sans configuration privée ; attendre la fin de l’essai et tester les coupures avant toute intégration stable.
+- [x] Compacter les tuiles de synthèse, harmoniser les pictogrammes météo et expliciter les cumuls dans les détails FR/EN.
+- [ ] Revoir le rendu de la synthèse sur l’installation après intégration du pilote.
+
+## Pilote · Graphique d’historique
+
+- [x] Séparer les lectures et les événements du tracé, espacer les graduations selon la place et proposer une échelle rapprochée explicite.
+- [ ] Contrôler le parcours complet dans la démo intégrée après revue.
+
+- [x] Relier la liste des événements au tracé de l’historique, par clic et au clavier.
+
+- [x] Permettre de retirer la mise en évidence d’un événement avec Échap ou un second clic, et conserver la sélection au rafraîchissement si l’événement reste identifiable.
+
+
+### Suite audit HHCC du 25 novembre 2026
+- [ ] Quarantaine durable des trames rejetées sur PC/Pi/ESP32.
+- [ ] Conflits compteur identique/trames distinctes et changement époque pendant lot.
+- [ ] Validation matérielle et déploiement distinct Pi puis ESP32.
+- [ ] Extraire une bibliothèque indépendante avec simulateur BLE et vecteurs partagés Python/C++.
+
+
+- [x] 27/11/2026 : stabiliser la zone des onglets plante et retrouver le défilement par plante/vue. Essais fictifs FR/EN, clair/sombre et fenêtre réduite.

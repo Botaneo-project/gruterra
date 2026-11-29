@@ -109,23 +109,24 @@ class TestResultatUpdaterTraduit(unittest.TestCase):
             self.assertFalse(check(code.format(v0=0)+'\n'+traduire('updater_cli_9',lang)))
 
 
-class TestReperesCompacts(unittest.TestCase):
-    def test_reperes_proches_sans_chevauchement(self):
-        from vue_historique import placer_etiquettes_evenements
-        badges = placer_etiquettes_evenements([(100,80,'out','orange'),(103,80,'back','blue'),(108,80,'80 ml','cyan'),(300,80,'out','orange')],72,500)
-        self.assertEqual(len(badges),4)
-        self.assertEqual(len({b[2] for b in badges[:3]}),3)
-        for left,width,lane,*_ in badges:
-            self.assertGreaterEqual(left,72)
-            self.assertLessEqual(left+width,500)
-        for lane in {b[2] for b in badges}:
-            row = sorted((b[0], b[0]+b[1]) for b in badges if b[2]==lane)
-            self.assertTrue(all(a[1] < b[0] for a,b in zip(row,row[1:])))
+class TestEchellesHistorique(unittest.TestCase):
+    def test_echelle_humidite_comparable_et_zoom_facultatif(self):
+        from vue_historique import limites_graphique
+        self.assertEqual(limites_graphique([(None, 21), (None, 25)], "Humidité"), (0, 100))
+        low, high = limites_graphique([(None, 21), (None, 25)], "Humidité", rapprochee=True)
+        self.assertLess(low, 21)
+        self.assertGreater(high, 25)
+        self.assertLess(high - low, 10)
 
-    def test_badge_pres_du_bord_reste_visible(self):
-        from vue_historique import placer_etiquettes_evenements
-        badges = placer_etiquettes_evenements([(497,90,'back','blue'),(499,75,'out','orange')],72,500)
-        self.assertTrue(all(72 <= b[0] and b[0]+b[1] <= 500 for b in badges))
+    def test_zoom_conserve_les_points_constants_et_hors_echelle_usuelle(self):
+        from vue_historique import limites_graphique
+        for value in (0, 40, 100, 119):
+            with self.subTest(value=value):
+                low, high = limites_graphique([(None, value)], "Humidité", rapprochee=True)
+                self.assertLess(low, high)
+                self.assertLessEqual(low, value)
+                self.assertGreaterEqual(high, value)
+
 
 if __name__ == '__main__':
     unittest.main()

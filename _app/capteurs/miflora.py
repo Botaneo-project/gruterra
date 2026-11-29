@@ -86,7 +86,7 @@ def decoder_mesure_directe(data):
     if len(data) < 10:
         raise ValueError(_tr('miflora_text_85'))
 
-    if data == TRAME_INVALIDE:
+    if data == TRAME_INVALIDE or not any(data) or all(b == 255 for b in data):
         raise ValueError(
             _tr('miflora_text_89')
         )
@@ -123,6 +123,9 @@ def decoder_mesure_directe(data):
             _tr('miflora_text_122').format(v0=temperature)
         )
 
+    if not 0 <= luminosite <= 300_000 or not 0 <= conductivite <= 5_000:
+        raise ValueError('Live frame outside HHCC physical bounds')
+
     return (
         temperature,
         humidite,
@@ -136,7 +139,7 @@ async def lire_mesure_et_historique(
     adresse,
     silencieux=False
 ):
-    """Lit mesure directe puis historique dans une seule connexion Bluetooth."""
+    """Lit historique puis mesure directe dans une seule connexion Bluetooth."""
 
     appareil = None
 
@@ -197,6 +200,8 @@ async def lire_mesure_et_historique(
             services=services_observes
         )
 
+        historique = await lire_historique(client, adresse)
+        await asyncio.sleep(1.0)
         await client.write_gatt_char(
             COMMANDE,
             bytearray([0xA0, 0x1F]),
@@ -209,8 +214,6 @@ async def lire_mesure_et_historique(
 
         mesure = decoder_mesure_directe(data)
 
-        await asyncio.sleep(1.0)
-        historique = await lire_historique(client, adresse)
 
         return mesure, historique
 
@@ -339,55 +342,9 @@ async def lire_mesure(
             MESURES
         )
 
-        if len(data) < 10:
-            raise ValueError(
-                _tr('miflora_text_85')
-            )
-
-        if data == TRAME_INVALIDE:
-            raise ValueError(
-                _tr('miflora_text_89')
-            )
-
-        temperature = (
-            int.from_bytes(
-                data[0:2],
-                "little",
-                signed=True
-            ) / 10
-        )
-
-        luminosite = int.from_bytes(
-            data[3:7],
-            "little",
-            signed=False
-        )
-
-        humidite = data[7]
-
-        conductivite = int.from_bytes(
-            data[8:10],
-            "little",
-            signed=False
-        )
-
-        if not 0 <= humidite <= 100:
-            raise ValueError(
-                _tr('miflora_text_117').format(v0=humidite)
-            )
-
-        if not -20 <= temperature <= 60:
-            raise ValueError(
-                _tr('miflora_text_122').format(v0=temperature)
-            )
+        mesure = decoder_mesure_directe(data)
 
         if not silencieux:
             print(_tr('miflora_text_389'))
 
-        return (
-            temperature,
-            humidite,
-            luminosite,
-            conductivite,
-            data.hex()
-        )
+        return mesure

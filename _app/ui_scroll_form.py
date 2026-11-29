@@ -6,6 +6,7 @@ def create(window,palette):
     footer.pack(side='bottom',fill='x',padx=18,pady=10)
     area=tk.Frame(window,bg=palette['BG']);area.pack(fill='both',expand=True)
     canvas=tk.Canvas(area,bg=palette['BG'],highlightthickness=0)
+    window._gruterra_scroll_canvas=canvas
     bar=ttk.Scrollbar(area,orient='vertical',command=canvas.yview)
     bar.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
     canvas.configure(yscrollcommand=bar.set)

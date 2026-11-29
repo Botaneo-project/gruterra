@@ -1,12 +1,10 @@
 # Découvrir Gruterra sans matériel
 
-> **Téléchargement :** utiliser le [ZIP de préversion 0.1.8-dev](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev) dans un dossier de test séparé. L’EXE 0.1.7-dev installe l’ancienne version. [Statut des versions](docs/STATUT_PUBLIC.md).
-
-Guide relu le 29/11/2026. La préversion du 8 novembre est publiée ; les développements locaux plus récents ne sont pas nécessairement inclus. [Statut public](docs/STATUT_PUBLIC.md).
+Guide local relu le 29/11/2026. La préversion 0.1.8-dev du 8 novembre est publiée ; les améliorations locales ultérieures ne sont pas nécessairement dans cette archive. Voir [le statut public](docs/STATUT_PUBLIC.md).
 
 ## Démarrer
 
-Télécharger et extraire une archive vérifiée du projet, lancer Installer_Gruterra.bat puis Lancer_Demo.bat. Python et les dépendances sont nécessaires ; l’installateur peut les préparer. Une ancienne candidate a été essayée en VM sans Python ; cela ne valide pas le nouvel installateur ni une mise à jour. Voir [l’installation](GUIDE_INSTALLATION.md).
+Télécharger et extraire une archive vérifiée du projet, lancer Installer_Gruterra.bat puis Lancer_Demo.bat. Python et les dépendances sont nécessaires ; l’installateur peut les préparer. Une ancienne candidate a été testée en VM sans Python ; cela ne valide pas le nouvel installateur ni la mise à jour d’une installation existante. Voir [l’installation](GUIDE_INSTALLATION.md).
 
 La démo utilise plantes et relevés fictifs, ses propres réglages et caches et une découverte simulée. Aucun capteur, Home Assistant, Netatmo ou Raspberry n’est contacté, aucune contribution n’est envoyée. Les essais de démo existants ne sont pas régénérés automatiquement.
 
@@ -105,3 +103,19 @@ La section Environnement associée présente une courbe VPD sur deux journées f
 
 ### Inventaire des capteurs
 Dans Ajouter un capteur, ouvrir Inventaire des capteurs. Recherche, filtres, export privé et comparaison indicative sont disponibles. La fiche PC ne révèle pas l’état des collecteurs. Les adresses exportées sont privées. Les démos existantes ne sont pas réinitialisées.
+
+Sur l’accueil, la station fictive présente un cumul sur 1 h mesuré à 0 mm et un cumul sur 24 h non disponible. Dans « Sources et relevés », les valeurs partageant les mêmes métadonnées de source et de date sont regroupées. La pression fictive a son propre horaire.
+
+### Repères sur le graphique d’historique
+
+Ouvrir l’historique de Crassula démo sur « Tout » et cliquer sur un relevé. Le point sélectionné et le dernier relevé sont affichés au-dessus du tracé. « Afficher les événements » donne l’heure et le détail des deux apports rapprochés et du retour de balcon. Sur une mesure d’humidité, l’échelle par défaut va de 0 à 100 % pour les valeurs dans cette plage. « Rapprocher l’échelle verticale » aide à lire de petites variations. Désactiver cette option pour comparer à la même échelle. Les anciennes démos conservent leurs événements existants.
+
+La courbe est anticrénelée avec Pillow. Les points et les coupures restent à leur place.
+
+Dans les événements de l’historique, cliquer sur une ligne ou la sélectionner avec les flèches du clavier met en évidence son heure sur le graphique.
+
+Lorsque la liste a le focus, appuyer sur Échap ou cliquer de nouveau sur l’événement retire sa mise en évidence. Le relevé sélectionné reste affiché.
+
+
+### Vérifier la stabilité des vues plante
+Dans la démo fictive, faire défiler Historique, passer à Lumière puis revenir. Les boutons restent fixes et chaque vue retrouve son défilement. Changer de plante : la position est indépendante. Répéter en clair/sombre, FR/EN et fenêtre réduite.

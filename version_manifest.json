@@ -1,8 +1,8 @@
 {
-  "version": "0.1.8-dev",
-  "notes": "Préversion du 8 novembre 2026 pour installation de test séparée ; mise à jour automatique désactivée.",
+  "version": "0.1.9-dev",
+  "notes": "Candidate de test séparée du 29 novembre 2026 ; validation en cours, mise à jour automatique désactivée.",
   "url": "https://github.com/Botaneo-project/gruterra",
-  "archive_url": "https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip",
-  "sha256": "c35cd633e7b765c4c4cf7d4188574a7465bffa9d01f82d753fbeacb2dca57d81",
+  "archive_url": "",
+  "sha256": "",
   "mise_a_jour_automatique": false
 }

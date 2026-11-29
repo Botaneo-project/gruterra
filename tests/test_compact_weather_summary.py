@@ -22,6 +22,7 @@ class CompactWeatherTests(unittest.TestCase):
                         ('pluie_1h','Rain 1 h','0 mm'),('pluie_24h','Rain 24 h','2.4 mm'),('vent','Wind','2 km/h'),('rafale','Gust','6 km/h'),('direction_vent','Direction','225°')]]
                     # Zero is measured; unavailable remains a separate explicit state.
                     items[4]['info'].update(etat='absent',texte='Indisponible' if language=='fr' else 'Unavailable',source=None,date=None,explication='No rain gauge available')
+                    items[2]['info']['date'] = '2026-10-26T11:00:00'
                     frame=render(window,items,palette,title='Météo locale' if language=='fr' else 'Local weather',subtitle='Source priority',format_date=str,history_title='Rain',history_text='No archived rainy period.',history_scope='An absence is not zero.')
                     for width in (1000,620,360,1000):
                         window.geometry(f'{width}x850');window.update()
@@ -34,7 +35,11 @@ class CompactWeatherTests(unittest.TestCase):
                     frame.weather_toggle.invoke();window.update()
                     self.assertTrue(frame.weather_details.winfo_ismapped())
                     text=next(w for w in frame.weather_details.winfo_children() if isinstance(w,tk.Label))
-                    self.assertIn('Station fictive',text.cget('text'))
+                    details = text.cget('text')
+                    self.assertEqual(details.count('Station fictive'), 2)
+                    self.assertEqual(details.count('2026-10-26T12:00:00'), 1)
+                    self.assertIn('2026-10-26T11:00:00', details)
+                    self.assertIn('avant chaque relevé' if language == 'fr' else 'before each reading', details)
                     self.assertIn('2026-10-26T12:00:00',text.cget('text'))
                     self.assertIn('No rain gauge available',text.cget('text'))
                     self.assertIn('0 mm',text.cget('text'))

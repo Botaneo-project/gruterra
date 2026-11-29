@@ -80,13 +80,13 @@ def collect_now(base, request):
     data = base / 'data'
     state = json.loads((data/'collect-state.json').read_text())
     if state.get('running') and state.get('phase') == 'current':
-        return {'accepted': False, 'status': 'running', 'message': 'Collecte déjà en cours. Les nouvelles mesures seront récupérées à la prochaine synchronisation.'}
+        return {'accepted': False, 'status': 'running', 'message': 'Collecte dÃ©jÃ  en cours. Les nouvelles mesures seront rÃ©cupÃ©rÃ©es Ã  la prochaine synchronisation.'}
     try:
         with (data/'collect.request').open('x') as stream:
             stream.write('manual')
     except FileExistsError:
-        return {'accepted': False, 'status': 'pending', 'message': 'Demande de collecte déjà en attente.'}
-    return {'accepted': True, 'status': 'pending', 'message': 'Collecte demandée pour les capteurs du Raspberry. Les nouvelles mesures seront récupérées à la prochaine synchronisation.'}
+        return {'accepted': False, 'status': 'pending', 'message': 'Demande de collecte dÃ©jÃ  en attente.'}
+    return {'accepted': True, 'status': 'pending', 'message': 'Collecte demandÃ©e pour les capteurs du Raspberry. Les nouvelles mesures seront rÃ©cupÃ©rÃ©es Ã  la prochaine synchronisation.'}
 
 
 def acknowledge(db, device, request):

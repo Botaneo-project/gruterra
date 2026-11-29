@@ -25,7 +25,7 @@ def decoder_entree_historique(raw):
     if len(raw) != 16:
         raise ValueError(_tr('historique_text_20'))
 
-    if raw == bytes([0xff]) * 16:
+    if raw in (bytes(16), bytes([0xff]) * 16):
         raise ValueError(_tr('historique_text_23'))
 
     timestamp_capteur = struct.unpack('<I', raw[0:4])[0]
@@ -39,6 +39,11 @@ def decoder_entree_historique(raw):
 
     if not 0 <= humidite <= 100:
         raise ValueError(_tr('historique_text_35').format(v0=humidite))
+
+    # HHCC reply 2026-11-25: physical maxima, not calibration thresholds.
+    # Reject the whole frame; do not truncate a suspicious fourth byte.
+    if not 0 <= luminosite <= 300_000 or not 0 <= conductivite <= 5_000:
+        raise ValueError('Historical frame outside HHCC physical bounds')
 
     return {
         'timestamp_capteur': timestamp_capteur,
@@ -121,7 +126,9 @@ async def lire_historique(client, adresse, start_index=0, max_entries=None, hist
     export['end_index'] = end_index
 
     erreurs = []
+    previous_seconds = None
     for index in range(start_index, end_index):
+        raw = None
         try:
             if index > start_index and (index - start_index) % 10 == 0:
                 await asyncio.sleep(1.5)
@@ -131,6 +138,13 @@ async def lire_historique(client, adresse, start_index=0, max_entries=None, hist
             if len(raw) != 16 or raw == bytes([0xff]) * 16:
                 raise ValueError(_tr('historique_text_126').format(v0=index))
             entree = decoder_entree_historique(raw)
+            seconds = entree['timestamp_capteur']
+            reference = export['clock_before'].get('device_seconds')
+            if reference is None or seconds > reference:
+                raise ValueError('Historical record outside sensor clock reference')
+            if previous_seconds is not None and seconds <= previous_seconds:
+                raise ValueError('Historical counters not strictly increasing')
+            previous_seconds = seconds
             entree['index'] = index
             entree['date_heure_utc'] = reconstruire_date_mesure(
                 entree['timestamp_capteur'],
@@ -140,6 +154,7 @@ async def lire_historique(client, adresse, start_index=0, max_entries=None, hist
         except Exception as erreur:
             erreurs.append({
                 'index': index,
+                'raw_hex': bytes(raw).hex() if raw is not None else None,
                 'type': type(erreur).__name__,
                 'message': str(erreur)
             })
