@@ -1,8 +1,8 @@
 {
-  "version": "0.1.7-dev",
-  "notes": "Synchronisation prioritaire, suivi après arrosage, historique et copie de lignes améliorés. Sauvegardes corrigées, démo isolée et chemins Raspberry personnalisables.",
+  "version": "0.1.8-dev",
+  "notes": "Préversion du 8 novembre 2026 pour installation de test séparée ; mise à jour automatique désactivée.",
   "url": "https://github.com/Botaneo-project/gruterra",
-  "archive_url": "https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/gruterra-0.1.7-dev.zip",
-  "sha256": "71c89313ac3dea48fb3fcf5ef6ea5bbfa7c0705ea78caa42c430ebf5fdf9484b",
-  "mise_a_jour_automatique": true
+  "archive_url": "https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip",
+  "sha256": "c35cd633e7b765c4c4cf7d4188574a7465bffa9d01f82d753fbeacb2dca57d81",
+  "mise_a_jour_automatique": false
 }

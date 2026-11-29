@@ -1,10 +1,12 @@
 # Découvrir Gruterra sans matériel
 
-Guide actualisé le 26/10/2026 pour le développement local 0.1.8-dev, non publié. Les archives plus anciennes peuvent présenter moins de fonctions.
+> **Téléchargement :** utiliser le [ZIP de préversion 0.1.8-dev](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev) dans un dossier de test séparé. L’EXE 0.1.7-dev installe l’ancienne version. [Statut des versions](docs/STATUT_PUBLIC.md).
+
+Guide relu le 29/11/2026. La préversion du 8 novembre est publiée ; les développements locaux plus récents ne sont pas nécessairement inclus. [Statut public](docs/STATUT_PUBLIC.md).
 
 ## Démarrer
 
-Télécharger et extraire une archive vérifiée du projet, lancer Installer_Gruterra.bat puis Lancer_Demo.bat. Python et les dépendances sont nécessaires ; l’installateur peut les préparer. Le test sur un PC sans Python reste en attente. Voir [l’installation](GUIDE_INSTALLATION.md).
+Télécharger et extraire une archive vérifiée du projet, lancer Installer_Gruterra.bat puis Lancer_Demo.bat. Python et les dépendances sont nécessaires ; l’installateur peut les préparer. Une ancienne candidate a été essayée en VM sans Python ; cela ne valide pas le nouvel installateur ni une mise à jour. Voir [l’installation](GUIDE_INSTALLATION.md).
 
 La démo utilise plantes et relevés fictifs, ses propres réglages et caches et une découverte simulée. Aucun capteur, Home Assistant, Netatmo ou Raspberry n’est contacté, aucune contribution n’est envoyée. Les essais de démo existants ne sont pas régénérés automatiquement.
 

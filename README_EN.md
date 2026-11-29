@@ -1,24 +1,16 @@
 # Gruterra
 
-## Download prerelease 0.1.7-dev
+## Download the published preview
 
-- [Windows test installer](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/Gruterra-Setup-0.1.7-dev-candidate.exe)
-- [Program ZIP archive](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/gruterra-0.1.7-dev.zip)
-- [Release notes](docs/RELEASE_NOTES_0.1.7-dev.md)
+- [0.1.8-dev ZIP published on 8 November 2026](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip)
+- [Release notes and limitations](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev)
+- [Version and integration status](docs/STATUT_PUBLIC.md)
 
-**Prerelease:** the unsigned installer prepares Python and dependencies; it does not bundle Python. Testing on a computer without Python remains pending. [0.1.6-dev](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.6-dev) remains available.
+0.1.8-dev is a preview for a separate test installation; automatic updates do not offer it. Extract the ZIP, then use `Installer_Gruterra.bat` and `Lancer_Demo.bat`.
 
-This version improves synchronization, post-watering follow-up, history and row copying, active-database backups, demo isolation and Raspberry paths. Contextual watering alerts explain uncertainty, without automatic irrigation or an automatically learned optimal threshold.
+The [0.1.7-dev Windows installer](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/Gruterra-Setup-0.1.7-dev-candidate.exe) remains available for the older version: it does not install 0.1.8. Branch source files, downloads and local development may differ.
 
-**Community sharing remains disabled.** Changes on `main` may be newer than downloadable files; each download corresponds to its published version.
-
-> **Development status:** version 0.1.8-dev is being prepared and is not yet released.
-
-Gruterra is a local plant monitoring app. It brings together plants, Mi Flora / Flower Care readings, sensor history, watering logs, reminders, local weather context and early watering-cycle analysis.
-
-The project started from a practical need: not only seeing sensor values, but understanding what happens to a plant over time. For example: did watering actually increase moisture near the sensor? How long did it take to return to the starting level? Was a bright day a real exposure period or only a short light spike?
-
-> Official project name: **Gruterra**. Some files, environment variables, Raspberry services and paths still keep the historical technical name `botaneo` for compatibility with existing installations.
+**Raspberry Pi: end-to-end validation ongoing. Zigbee: further testing needed. ESP32: collection and round-trip transfer validated on the prototype; application database integration ongoing.** Local changes made after 8 November are not automatically included in the published ZIP. Community sharing remains disabled.
 
 ## Language status
 
@@ -86,7 +78,8 @@ The Windows installer uses Python 3.12.10 when no suitable Python installation i
 Install dependencies:
 
 ```powershell
-py -m pip install -r requirements.txt
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 If the `py` launcher is not available, use the installed Python executable.
