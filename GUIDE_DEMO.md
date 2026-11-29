@@ -1,5 +1,7 @@
 # Tester Gruterra sous Windows
 
+> **Téléchargement :** utiliser le [ZIP de préversion 0.1.8-dev](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev) dans un dossier de test séparé. L’EXE 0.1.7-dev installe l’ancienne version. [Statut des versions](docs/STATUT_PUBLIC.md).
+
 Ce guide permet de découvrir l’interface avec des données fictives, sans capteur Mi Flora, Raspberry Pi ni compte Netatmo.
 
 Pour copier quelques relevés, sélectionnez leurs lignes dans le tableau avec
