@@ -1,17 +1,16 @@
 # Gruterra
 
-## Télécharger la préversion 0.1.7-dev
+## Télécharger la préversion publiée
 
-- [Installateur Windows de test](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/Gruterra-Setup-0.1.7-dev-candidate.exe)
-- [Archive ZIP du programme](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/gruterra-0.1.7-dev.zip)
-- [Notes de version](docs/RELEASE_NOTES_0.1.7-dev.md)
+- [Archive ZIP 0.1.8-dev du 8 novembre 2026](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip)
+- [Notes et limites de cette préversion](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev)
+- [État des versions et des intégrations](docs/STATUT_PUBLIC.md)
 
-**Préversion :** l’installateur est non signé et prépare Python et ses dépendances. Il ne contient pas Python. Le test sur un PC sans Python reste à réaliser. La [0.1.6-dev](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.6-dev) reste disponible.
+La 0.1.8-dev est une préversion pour une installation de test séparée ; elle n'est pas proposée par la mise à jour automatique. Extraire le ZIP puis utiliser `Installer_Gruterra.bat` et `Lancer_Demo.bat`.
 
-Cette version améliore les synchronisations, le suivi après arrosage, l’historique et la copie de lignes, les sauvegardes de la base active, l’isolation de la démo et les chemins Raspberry. Les alertes après arrosage indiquent le contexte et l’incertitude, sans déclencher d’arrosage ni apprendre automatiquement un seuil optimal.
+L'[installateur Windows 0.1.7-dev](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.7-dev/Gruterra-Setup-0.1.7-dev-candidate.exe) reste disponible pour l'ancienne version : ce n'est pas un installateur 0.1.8. Les fichiers sources de cette branche, les téléchargements et les développements locaux peuvent différer.
 
-**Partage communautaire désactivé.** Les changements de `main` peuvent être plus récents que les fichiers téléchargés ; chaque téléchargement correspond à sa version publiée.
-
+**Raspberry Pi : validation du parcours complet en cours. Zigbee : essais complémentaires nécessaires. ESP32 : collecte et aller-retour validés sur le prototype ; raccordement au stockage applicatif en cours.** Les corrections locales postérieures au 8 novembre ne sont pas incluses automatiquement dans le ZIP publié. Le partage communautaire reste désactivé.
 
 English entry point: [README_EN.md](README_EN.md) · Demo guide: [GUIDE_DEMO_EN.md](GUIDE_DEMO_EN.md)
 
@@ -139,7 +138,8 @@ Installer les dépendances sans PowerShell : double-cliquer sur `Installer_Grute
 Méthode manuelle :
 
 ```powershell
-py -m pip install -r requirements.txt
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 Si le lanceur `py` n’est pas disponible, Gruterra cherche aussi `python`. Si Python est introuvable, `Installer_Gruterra.bat` tente maintenant d’installer Python automatiquement depuis python.org avant de reprendre l’installation.
@@ -151,13 +151,13 @@ Tkinter et SQLite sont fournis avec une installation Python Windows standard.
 Interface graphique :
 
 ```powershell
-py Lancer_Gruterra.py
+.\.venv\Scripts\python.exe Lancer_Gruterra.py
 ```
 
 Interface console :
 
 ```powershell
-py _app\app.py
+.\.venv\Scripts\python.exe _app\app.py
 ```
 
 Pour un raccourci Windows, pointer vers `Lancer_Gruterra.bat` ou `Lancer_Demo.bat` à la racine du dossier Gruterra.
@@ -392,7 +392,7 @@ Gruterra analyse les cycles d’arrosage sans conclure pour toute la motte : le 
 
 ## Licence
 
-Aucune licence n’est encore définie. Avant une publication publique, choisir une licence adaptée au niveau de partage souhaité.
+Le dépôt est public ; aucune licence n’y est encore définie. Le choix d’une licence adaptée au partage souhaité reste à décider explicitement.
 
 
 ## Raspberry Pi : collecte et synchronisation

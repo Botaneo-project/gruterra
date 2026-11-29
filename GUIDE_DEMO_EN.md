@@ -1,5 +1,7 @@
 # Testing Gruterra on Windows
 
+> **Download:** use the [0.1.8-dev preview ZIP](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev) in a separate test folder. The 0.1.7-dev EXE installs the older version. [Version status](docs/STATUT_PUBLIC.md).
+
 This guide lets you discover the interface with fake demo data, without a sensor, Raspberry Pi or Netatmo account.
 
 ## 1. Download the project
