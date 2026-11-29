@@ -1,10 +1,12 @@
 # Try Gruterra without hardware
 
-Updated 26 October 2026 for the local 0.1.8-dev development version. It is not a published release; older downloads may not show every feature below.
+> **Download:** use the [0.1.8-dev preview ZIP](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev) in a separate test folder. The 0.1.7-dev EXE installs the older version. [Version status](docs/STATUT_PUBLIC.md).
+
+Documentation checked on 29 November 2026. The 8 November 0.1.8-dev preview is published; later local changes may not be included. [Public status](docs/STATUT_PUBLIC.md).
 
 ## Start
 
-Download and extract a verified project archive, run Installer_Gruterra.bat, then Lancer_Demo.bat. Python and dependencies are required; the installer can prepare them. The test on a PC without Python is still pending. See [installation](GUIDE_INSTALLATION.md).
+Download and extract a verified project archive, run Installer_Gruterra.bat, then Lancer_Demo.bat. Python and dependencies are required; the installer can prepare them. An older installer candidate was tried in a VM without Python; that does not validate a new installer or upgrade. See [installation](GUIDE_INSTALLATION.md).
 
 The demo uses fictional plants and readings, separate settings and caches, and simulated discovery. It does not contact sensors, Home Assistant, Netatmo or the Raspberry, and never contributes data. Existing demo experiments are not automatically reset.
 
