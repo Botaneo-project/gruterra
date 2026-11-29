@@ -1,6 +1,6 @@
 # Gruterra
 
-> **Candidate 0.1.9-dev du 29/11/2026 :** essai local séparé, non publié à ce stade, sans mise à jour automatique. [Notes de candidate](docs/RELEASE_NOTES_0.1.9-dev-candidate.md). Le téléchargement public 0.1.8 ci-dessous reste distinct.
+> **Candidate 0.1.9-dev du 29/11/2026 :** essai séparé, sans mise à jour automatique. [Notes de candidate](docs/RELEASE_NOTES_0.1.9-dev-candidate.md). Le téléchargement public 0.1.8 ci-dessous reste distinct.
 
 > **État vérifié le 29/11/2026 :** préversion publique **v0.1.8-dev du 8 novembre** ; les corrections locales plus récentes ne sont pas toutes publiées. L’EXE 0.1.7-dev installe l’ancienne version. Le ZIP 0.1.8-dev est destiné à un essai séparé, sans mise à jour automatique. [Statut public](docs/STATUT_PUBLIC.md).
 

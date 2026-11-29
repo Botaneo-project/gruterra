@@ -1,6 +1,6 @@
 # Gruterra 0.1.9-dev — candidate de test du 29 novembre 2026
 
-Candidate locale de préversion, non publiée à ce stade. Installer dans un dossier séparé et commencer par la démo ; conserver l'installation et les données existantes. La mise à jour automatique n'est pas activée.
+Candidate de préversion destinée aux essais. Installer dans un dossier séparé et commencer par la démo ; conserver l'installation et les données existantes. La mise à jour automatique n'est pas activée.
 
 ## Changements proposés
 
@@ -17,4 +17,4 @@ Les validations de cette candidate doivent être lues dans le rapport joint ; le
 
 ## English
 
-Local test candidate, not published yet. Use a separate directory and start with the fictional demo. Automatic update is disabled. This candidate includes local navigation/chart improvements and sensor-quality controls. ESP32 round-trip collection worked on the prototype; the new sensor library and application database integration are not enabled by this package. Raspberry Pi end-to-end validation and Zigbee model checks remain ongoing. The shared hosted database is a future project.
+Test candidate for separate installation. Use a separate directory and start with the fictional demo. Automatic update is disabled. This candidate includes local navigation/chart improvements and sensor-quality controls. ESP32 round-trip collection worked on the prototype; the new sensor library and application database integration are not enabled by this package. Raspberry Pi end-to-end validation and Zigbee model checks remain ongoing. The shared hosted database is a future project.
