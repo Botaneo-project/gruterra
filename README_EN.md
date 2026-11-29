@@ -1,5 +1,7 @@
 # Gruterra
 
+> **0.1.9-dev test candidate available:** [candidate 1, 29 November](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.1). Use a separate directory; automatic updates are disabled. The 0.1.8 preview below remains the reference download.
+
 ## Download the published preview
 
 - [0.1.8-dev ZIP published on 8 November 2026](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip)
