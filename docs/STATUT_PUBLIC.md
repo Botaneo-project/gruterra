@@ -2,7 +2,9 @@
 
 ## Français
 
-Dernière préversion publiée vérifiée : [v0.1.8-dev, 8 novembre 2026](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev). Son [ZIP](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip) porte l'empreinte SHA-256 `c35cd633e7b765c4c4cf7d4188574a7465bffa9d01f82d753fbeacb2dca57d81`.
+Une [candidate de test 0.1.9-dev du 29 novembre](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.1) est disponible séparément. Elle rassemble les corrections récentes validées, sans mise à jour automatique ; l'installation Windows vierge et la mise à jour réelle restent à tester. Elle n'active pas la nouvelle bibliothèque ESP32 ni la base commune hébergée.
+
+Préversion de référence : [v0.1.8-dev, 8 novembre 2026](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev). Son [ZIP](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip) porte l'empreinte SHA-256 `c35cd633e7b765c4c4cf7d4188574a7465bffa9d01f82d753fbeacb2dca57d81`.
 
 | Élément | Disponibilité et limite |
 |---|---|
@@ -26,7 +28,9 @@ Pour essayer : extraire le ZIP, lancer `Installer_Gruterra.bat`, puis `Lancer_De
 
 ## English
 
-The latest verified published preview is **v0.1.8-dev, 8 November 2026**, available as the ZIP linked above. The unsigned Windows installer still listed under 0.1.7-dev installs the older version. Automatic updates do not offer 0.1.8-dev. Use a separate test folder.
+A separate [0.1.9-dev test candidate, 29 November](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.1) is available. Automatic updates are disabled; clean Windows installation and a real upgrade remain to be validated. The new ESP32 sensor library and shared hosted database are not enabled by it.
+
+The reference published preview is **v0.1.8-dev, 8 November 2026**, available as the ZIP linked above. The unsigned Windows installer still listed under 0.1.7-dev installs the older version. Automatic updates do not offer 0.1.8-dev. Use a separate test folder.
 
 Source branches, released packages and local development are distinct. Later local fixes, chart improvements and the sensor library under development are not automatically included in the 8 November download. Raspberry Pi end-to-end installation/restoration validation remains ongoing; Zigbee models need further checks; ESP32 collection and round-trip transfer have been validated on the prototype. Application database integration remains in progress. The new sensor library and timing changes still require active integration and hardware validation. Netatmo is optional and requires configuration/connectivity.
 
