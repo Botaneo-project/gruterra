@@ -10,6 +10,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / '_app'))
 import support_diagnostic as d
 
 
+class LinkCompatibilityTests(unittest.TestCase):
+    def test_older_python_regular_and_missing_paths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(Path, 'is_junction', None, create=True):
+                self.assertFalse(d._linked(Path(folder)))
+                self.assertFalse(d._linked(Path(folder) / 'not-created'))
+
+    def test_older_python_reparse_points_are_rejected(self):
+        from types import SimpleNamespace
+        with patch.object(Path, 'is_junction', None, create=True), \
+             patch.object(Path, 'is_symlink', return_value=False), \
+             patch.object(Path, 'lstat', return_value=SimpleNamespace(st_file_attributes=1024)):
+            self.assertTrue(d._linked(Path('journal')))
+
+    def test_older_python_access_failure_is_not_ignored(self):
+        with patch.object(Path, 'is_junction', None, create=True), \
+             patch.object(Path, 'is_symlink', return_value=False), \
+             patch.object(Path, 'lstat', side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                d._linked(Path('journal'))
+
+
 class DiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import threading
 import time
@@ -40,7 +41,22 @@ _active = None
 
 
 def _linked(path):
-    return any(p.is_symlink() or p.is_junction() for p in (path, *path.parents))
+    for item in (path, *path.parents):
+        if item.is_symlink():
+            return True
+        junction = getattr(item, 'is_junction', None)
+        if callable(junction):
+            if junction():
+                return True
+        else:
+            # Python 3.10/3.11: conservatively reject all Windows reparse points.
+            try:
+                attributes = getattr(item.lstat(), 'st_file_attributes', 0)
+            except FileNotFoundError:
+                continue
+            if attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return True
+    return False
 
 
 @contextmanager

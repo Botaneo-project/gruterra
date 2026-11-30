@@ -139,3 +139,7 @@ Démo : mêmes composants et données fictives. Essais Tkinter en FR/EN, clair/s
 L'installateur nécessite installer/check_install_path.py ; le contrôle de contenu de release refuse son omission. Limite préventive de 120 unités UTF-16 pour le dossier racine ; les espaces sont autorisés et un dossier trop long reçoit une explication avant pip. Ce contrôle ne modifie aucun réglage Windows ni dossier utilisateur.
 La génération de démo utilise son schéma fictif intégré, sans dépendance à la base réelle. Fichier temporaire, commit et intégrité SQLite avant remplacement atomique. Échec à l'ouverture ou au remplissage : nettoyage du temporaire et conservation de l'ancienne démo. Sans force explicite, l'existant est conservé. Une recréation volontaire exige sa sauvegarde préalable.
 Essais : 5 cas de chemin/ressource, 5 cas de création atomique, vraie installation et lancement BAT depuis un autre répertoire avec espaces, lancement complet FR/EN, persistance fictive et simulation de mise à jour de la 0.1.7. VM vierge sans Python et matériel non validés par cette campagne. À propos conserve les mêmes fonctions ; VERSION porte le numéro complet de candidate.
+
+### Diagnostic — compatibilité Python 3.10 et 3.11
+
+La détection des liens utilise les attributs Windows de reparse lorsque `Path.is_junction` est indisponible. Tous ces points sont refusés par prudence ; une erreur d’accès ne devient pas une autorisation. Tests simulant l’absence de cette méthode, les chemins manquants et les erreurs d’accès ; aucun interpréteur 3.10/3.11 réel testé dans cette campagne.
