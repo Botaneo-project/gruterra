@@ -1,5 +1,7 @@
 # Gruterra
 
+> **Candidate 2, 30 November 2026:** Windows path preflight and independent, atomic demo creation. Separate test installation; automatic updates disabled. [Candidate 2 notes](docs/RELEASE_NOTES_0.1.9-dev-candidate.2.md).
+
 > **0.1.9-dev candidate, 29 November 2026:** separate test candidate; automatic updates disabled. [Candidate notes](docs/RELEASE_NOTES_0.1.9-dev-candidate.md). The public 0.1.8 download below is distinct.
 
 > **Verified 29 November 2026:** public preview **v0.1.8-dev, 8 November**; later local fixes are not all published. The 0.1.7-dev EXE installs the older version. The 0.1.8-dev ZIP is for a separate test installation, not an automatic update. [Public status](docs/STATUT_PUBLIC.md).

@@ -58,6 +58,10 @@ class WindowsLauncherTests(unittest.TestCase):
     def bootstrap_harness(self,install_succeeds):
         source=(ROOT/'Installer_Gruterra.bat').read_text(encoding='utf-8-sig')
         prefix=source.split("echo [2/6]",1)[0]
+        # This test isolates Python bootstrap/re-detection. The separate path
+        # preflight has dedicated tests and real BAT trials; sandbox temp paths
+        # can intentionally exceed its budget even though bootstrap works.
+        prefix=prefix.split('%PYTHON_CMD% "%~dp0installer\\check_install_path.py"',1)[0]
         expected=self.root/'newly installed Python/Scripts/python.exe'
         prefix=prefix.replace('set "PYTHON_EXPECTED_EXE=%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe"','set "PYTHON_EXPECTED_EXE='+str(expected)+'"')
         detection=source.split('\n:detect_python\n',1)[1].split('\n:install_python\n',1)[0]
@@ -71,7 +75,7 @@ class WindowsLauncherTests(unittest.TestCase):
 
     def test_missing_python_installation_then_redetection_continues(self):
         result=self.bootstrap_harness(True)
-        self.assertEqual(result.returncode,0)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertIn('BOOTSTRAP_CONTINUED',result.stdout)
 
     def test_missing_python_failed_installation_stops(self):

@@ -7,7 +7,9 @@ Elle ne copie aucune donnée personnelle de l'utilisateur.
 from __future__ import annotations
 
 import math
+import os
 import sqlite3
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -124,14 +126,18 @@ def executer(conn: sqlite3.Connection, sql: str, params=()) -> int:
     return int(cur.lastrowid)
 
 
-def creer_base_demo(force: bool = True) -> Path:
+def creer_base_demo(force: bool = False) -> Path:
     DEMO_DIR.mkdir(parents=True, exist_ok=True)
-    if force and DEMO_DB.exists():
-        DEMO_DB.unlink()
-
-    conn = sqlite3.connect(DEMO_DB)
+    if DEMO_DB.exists() and not force:
+        return DEMO_DB
+    descriptor, temporary = tempfile.mkstemp(prefix='demo-building-',suffix='.sqlite3',dir=DEMO_DIR)
+    os.close(descriptor)
+    temporary=Path(temporary)
+    conn = None
     try:
-        conn.executescript(charger_schema_depuis_base_locale() or SCHEMA_FALLBACK)
+        conn = sqlite3.connect(temporary)
+        # A fictional demo must not inherit constraints or schema from a private DB.
+        conn.executescript(SCHEMA_FALLBACK)
 
         crassula = executer(conn, "INSERT INTO plantes (nom, espece, emplacement, zone) VALUES (?, ?, ?, ?)", (
             "Crassula démo", "Crassula ovata", "Salon", "Intérieur"
@@ -267,8 +273,13 @@ def creer_base_demo(force: bool = True) -> Path:
         demo_schedule = DEMO_DIR/'config/light-schedules.json'
         if not demo_schedule.exists():
             save_light_schedule(demo_schedule, crassula, '09:50', '15:50')
-    finally:
+        if conn.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
+            raise sqlite3.DatabaseError('Demo integrity check failed')
         conn.close()
+        os.replace(temporary,DEMO_DB)
+    finally:
+        if conn is not None:conn.close()
+        if temporary.exists():temporary.unlink()
     return DEMO_DB
 
 

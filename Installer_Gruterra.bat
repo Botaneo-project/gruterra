@@ -41,6 +41,10 @@ if errorlevel 1 (
 )
 
 echo.
+%PYTHON_CMD% "%~dp0installer\check_install_path.py"
+if errorlevel 1 goto :fail
+
+echo.
 echo [2/6] Preparation du dossier local de Gruterra
 if not exist requirements.txt (
     echo ERREUR - requirements.txt est introuvable.

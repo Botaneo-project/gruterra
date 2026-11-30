@@ -246,3 +246,7 @@ Inventaire : la version du capteur et sa date de lecture sont maintenant affich�
 
 
 - [x] 27/11/2026 : stabiliser la zone des onglets plante et retrouver le défilement par plante/vue. Essais fictifs FR/EN, clair/sombre et fenêtre réduite.
+
+
+- [x] Candidate 2 : contrôle du chemin Windows, génération de démo indépendante et atomique, parcours BAT et migration fictive.
+- [ ] Valider sur VM Windows sans Python et effectuer la revue utilisateur avant promotion.

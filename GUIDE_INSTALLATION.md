@@ -128,3 +128,7 @@ Pour demander de l’aide, indiquez :
 ## Fonctions récentes et assistance
 
 La 0.1.8-dev locale n’est pas encore publiée. Le journal photo utilise Pillow et conserve ses copies dans le dossier de données ; sauvegarder ensemble la base active et ce dossier. L’EXE est un installateur préparant Python et ses dépendances, pas une application autonome validée sans Python. Dans la version locale 0.1.8-dev, le diagnostic dispose d’un export volontaire ; vérifier sa présence dans la version distribuée. Voir [les capteurs](docs/AJOUT_CAPTEUR_BLUETOOTH.md), [les photos](docs/JOURNAL_PHOTO.md) et [le support](docs/SUPPORT_UTILISATEUR.md).
+
+
+### Candidate 2 : choisir un dossier court
+Le chemin racine est limité préventivement à 120 unités UTF-16 pour éviter des échecs de pip et des composants Bluetooth Windows. Les espaces sont acceptés. Si le contrôle refuse le dossier, extrayez le ZIP de test dans un nouveau dossier court, par exemple directement sous votre dossier utilisateur. Ne déplacez pas une installation contenant vos données. Le test réalisé utilise un Windows où Python est déjà installé ; le cas sans Python reste à valider en VM.

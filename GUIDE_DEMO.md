@@ -119,3 +119,7 @@ Lorsque la liste a le focus, appuyer sur Échap ou cliquer de nouveau sur l’é
 
 ### Vérifier la stabilité des vues plante
 Dans la démo fictive, faire défiler Historique, passer à Lumière puis revenir. Les boutons restent fixes et chaque vue retrouve son défilement. Changer de plante : la position est indépendante. Répéter en clair/sombre, FR/EN et fenêtre réduite.
+
+
+### Candidate 2 : premier démarrage
+La démo crée désormais sa base fictive sans reprendre le schéma de la base réelle. Un échec ne doit pas laisser de base partielle. Les essais existants sont conservés au lancement ; sauvegardez le dossier de démo avant toute recréation volontaire.

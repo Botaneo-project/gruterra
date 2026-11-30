@@ -125,3 +125,7 @@ With focus in the event list, press Escape or click the same event again to clea
 
 ### Check plant-view stability
 In the fictional demo, scroll History, switch to Light and return. Navigation stays fixed and each view restores its scroll position. Another plant has an independent position. Repeat in light/dark, FR/EN and a narrow window.
+
+
+### Candidate 2: first start
+The demo now builds its own fictional schema without reading the real database schema. Failed creation leaves no partial database. Existing demo experiments remain preserved at startup; back up the demo folder before an explicit refresh.

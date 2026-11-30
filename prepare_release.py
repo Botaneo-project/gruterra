@@ -145,6 +145,11 @@ def verifier_liste_archive(fichiers: list[Path]) -> None:
                 errors.append('catalogue de langue invalide : '+name)
         if len(locales)==2 and locales['fr'].keys()!=locales['en'].keys():
             errors.append('catalogues français/anglais incomplets : clés différentes')
+    if 'Installer_Gruterra.bat' in supplied:
+        installer_text=(RACINE/'Installer_Gruterra.bat').read_text(encoding='utf-8-sig')
+        helper='installer/check_install_path.py'
+        if 'installer\\check_install_path.py' in installer_text and helper not in supplied:
+            errors.append('controle du chemin installation absent : '+helper)
     # Match project-local imports only; installed dependencies are checked by the installer.
     def local_module(module, origin):
         parts = module.split('.')

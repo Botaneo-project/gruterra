@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from pathlib import Path
 import sys
+import sqlite3
 import tkinter as tk
 from tkinter import ttk
 import unittest
@@ -30,7 +31,13 @@ class ComparisonWindowTests(unittest.TestCase):
     def fixture(self, stack, language='fr', dark=False):
         stack.enter_context(utiliser_langue(language))
         stack.enter_context(patch.object(history,'theme_actuel',return_value=history_palette(dark)))
-        stack.enter_context(patch.object(database,'get_connection',side_effect=AssertionError('real database forbidden')))
+        # Quality-policy reads are part of comparison rendering. Use an empty
+        # in-memory policy store rather than touching any application database.
+        def memory_connection():
+            connection=sqlite3.connect(':memory:')
+            stack.callback(connection.close)
+            return connection
+        stack.enter_context(patch.object(database,'get_connection',side_effect=memory_connection))
         stack.enter_context(patch.object(database,'get_plante',return_value=(1,'Fictional plant')))
         rows=[(1,'2026-10-15T09:00:00',23,20,100,50,'',1),
               (2,'2026-10-15T10:00:00',24,25,200,50,'',1),

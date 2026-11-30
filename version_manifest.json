@@ -1,6 +1,6 @@
 {
-  "version": "0.1.9-dev",
-  "notes": "Candidate de test séparée du 29 novembre 2026 ; validation en cours, mise à jour automatique désactivée.",
+  "version": "0.1.9-dev-candidate.2",
+  "notes": "Candidate 2 du 30 novembre 2026 : installation Windows contrôlée et création de démo indépendante et atomique. Essai séparé, auto-update désactivé.",
   "url": "https://github.com/Botaneo-project/gruterra",
   "archive_url": "",
   "sha256": "",
