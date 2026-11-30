@@ -1,8 +1,8 @@
-# État public / Public status — 29 novembre 2026
+# État public / Public status — 30 novembre 2026
 
 ## Français
 
-Une [candidate de test 0.1.9-dev du 29 novembre](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.1) est disponible séparément. Elle rassemble les corrections récentes validées, sans mise à jour automatique ; l'installation Windows vierge et la mise à jour réelle restent à tester. Elle n'active pas la nouvelle bibliothèque ESP32 ni la base commune hébergée.
+Une [candidate de test 0.1.9-dev du 30 novembre](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.2) est disponible séparément. Elle ajoute les protections de l’installateur et de la démo, sans mise à jour automatique. L’installateur avec Python présent et la migration fictive depuis la 0.1.7 sont contrôlés ; la VM Windows vierge sans Python et une mise à jour personnelle restent à valider. Elle n'active pas la nouvelle bibliothèque ESP32 ni la base commune hébergée.
 
 Préversion de référence : [v0.1.8-dev, 8 novembre 2026](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.8-dev). Son [ZIP](https://github.com/Botaneo-project/gruterra/releases/download/v0.1.8-dev/gruterra-0.1.8-dev-preview.zip) porte l'empreinte SHA-256 `c35cd633e7b765c4c4cf7d4188574a7465bffa9d01f82d753fbeacb2dca57d81`.
 
@@ -28,7 +28,7 @@ Pour essayer : extraire le ZIP, lancer `Installer_Gruterra.bat`, puis `Lancer_De
 
 ## English
 
-A separate [0.1.9-dev test candidate, 29 November](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.1) is available. Automatic updates are disabled; clean Windows installation and a real upgrade remain to be validated. The new ESP32 sensor library and shared hosted database are not enabled by it.
+A separate [0.1.9-dev test candidate, 30 November](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.2) is available. Automatic updates are disabled. Installation with Python already present and a simulated upgrade from 0.1.7 have been checked; a clean Windows VM without Python and a personal installation upgrade still require validation. The new ESP32 sensor library and shared hosted database are not enabled by it.
 
 The reference published preview is **v0.1.8-dev, 8 November 2026**, available as the ZIP linked above. The unsigned Windows installer still listed under 0.1.7-dev installs the older version. Automatic updates do not offer 0.1.8-dev. Use a separate test folder.
 
