@@ -1,6 +1,6 @@
 # Gruterra
 
-> **Candidate de test 0.1.9-dev disponible :** [candidate 2 du 30 novembre](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.2). Installation dans un dossier séparé, sans mise à jour automatique. La préversion 0.1.8 ci-dessous reste le téléchargement de référence.
+> **Nouvelle archive de test — candidate 3, 13 décembre 2026 :** [Télécharger et lire les notes](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.3). Bilan des cycles/environnement, courbe VPD et retour à l’accueil par le logo. Installer dans un nouveau dossier court ; mise à jour automatique désactivée.
 
 ## Télécharger la préversion publiée
 

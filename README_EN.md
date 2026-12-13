@@ -1,6 +1,6 @@
 # Gruterra
 
-> **0.1.9-dev test candidate available:** [candidate 1, 29 November](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.1). Use a separate directory; automatic updates are disabled. The 0.1.8 preview below remains the reference download.
+> **New test archive — candidate 3, 13 December 2026:** [Download and release notes](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.3). Cycles/environment report, VPD chart and home navigation through the logo. Install in a new short folder; automatic updates remain disabled.
 
 ## Download the published preview
 

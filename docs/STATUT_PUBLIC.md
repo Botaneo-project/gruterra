@@ -1,4 +1,13 @@
-# État public / Public status — 30 novembre 2026
+# État public / Public status — 13 décembre 2026
+
+## État courant — 13 décembre 2026
+
+La [candidate 3](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.3) est publiée : bilan descriptif cycles/environnement, VPD quotidien et retour à l’accueil par le logo. 943 exécutions retenues dans 159 modules et 86 tests depuis le ZIP extrait ; démo complète sans erreur ni tentative réseau. Extraire dans un nouveau dossier court. Mise à jour automatique désactivée. Windows vierge sans Python, mise à jour personnelle et validations matérielles restent distincts. Aucune base commune ni arrosage automatique activé.
+
+Candidate 3 is available as a separate test archive; automatic updates remain disabled. See the release notes for validation scope and limits.
+
+## Sections historiques du 30 novembre 2026
+
 
 ## Français
 
