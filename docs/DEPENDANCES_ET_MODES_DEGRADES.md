@@ -143,3 +143,7 @@ Essais : 5 cas de chemin/ressource, 5 cas de création atomique, vraie installat
 ### Diagnostic — compatibilité Python 3.10 et 3.11
 
 La détection des liens utilise les attributs Windows de reparse lorsque `Path.is_junction` est indisponible. Tous ces points sont refusés par prudence ; une erreur d’accès ne devient pas une autorisation. Tests simulant l’absence de cette méthode, les chemins manquants et les erreurs d’accès ; aucun interpréteur 3.10/3.11 réel testé dans cette campagne.
+
+
+## Candidate 3 — bilan descriptif et accueil
+Package seasonal_analysis (reader/core/context/legacy_rules/demo) et seasonal_panel requis par le volet de Synthèse ; ui_async_result livre le worker sur Tk. SQLite lecture seule, sans initialisation de schéma ; météo et lampe facultatives, absences non bloquantes pour le sol. Dates locales déclarées Europe/Paris, heures occupées distinctes d’une moyenne temporelle complète. Démo fictive en mémoire, aucun accès personnel ou réseau. Traductions FR/EN obligatoires. Logo/titre réutilisent le retour existant et la garde des saisies. Aucun arrosage ni score calibré. Consulter SAISONNALITE_INTERFACE.md et les notes de candidate 3 pour les limites ; installation Windows vierge sans Python et matériel toujours à valider.

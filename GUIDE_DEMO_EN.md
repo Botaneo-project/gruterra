@@ -129,3 +129,8 @@ In the fictional demo, scroll History, switch to Light and return. Navigation st
 
 ### Candidate 2: first start
 The demo now builds its own fictional schema without reading the real database schema. Failed creation leaves no partial database. Existing demo experiments remain preserved at startup; back up the demo folder before an explicit refresh.
+
+
+### Cycles and environment
+
+In Plants → Summary, expand “Cycles and environment”, then choose “Calculate report”. Demo uses entirely fictional in-memory data, including split additions, observed return and VPD. No real source, network or watering action. Use the keyboard to select a session and read details; the table scrolls horizontally in narrow windows. “Copy report” copies descriptive text.

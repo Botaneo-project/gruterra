@@ -22,5 +22,6 @@
   "tests/test_support_diagnostic.py": "3fcbdd993ea7916ae482fa92c4e702f13a2d22794a6e6b7d2f117c7e01b56f30",
   "tests/test_web_login.py": "67e32571827a2c18f06c6a88aa27d6b3d9a93bafbbcc33b6002186e3b1701de6",
   "tests/test_netatmo_history_core.py": "69bf26636b042d9770d4bce64b031d2f2787b248e7fb861224a64fbaa4d78628",
-  "tests/test_reprise_longue_netatmo.py": "1396248095cec336aa9b4ec31eaa8ede0fceb2a3575a4b308ab222d1b86801c1"
+  "tests/test_reprise_longue_netatmo.py": "1396248095cec336aa9b4ec31eaa8ede0fceb2a3575a4b308ab222d1b86801c1",
+  "tests/test_seasonal_context.py": "e14d0f944f2113b6b7fdea0377c5038062fb5c09146d7ec03d11fa5713843f83"
 }

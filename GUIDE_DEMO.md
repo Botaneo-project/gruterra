@@ -123,3 +123,8 @@ Dans la démo fictive, faire défiler Historique, passer à Lumière puis reveni
 
 ### Candidate 2 : premier démarrage
 La démo crée désormais sa base fictive sans reprendre le schéma de la base réelle. Un échec ne doit pas laisser de base partielle. Les essais existants sont conservés au lancement ; sauvegardez le dossier de démo avant toute recréation volontaire.
+
+
+### Bilan des cycles et environnement
+
+Dans Plantes → Synthèse, déplier « Bilan des cycles et environnement » puis « Calculer le bilan ». La démo utilise un exemple entièrement fictif en mémoire, avec apports fractionnés, retour observé et VPD. Aucun fichier réel, réseau ou arrosage déclenché. Le tableau se parcourt au clavier et défile horizontalement en fenêtre étroite ; sélectionner une session pour son détail. « Copier le bilan » copie un texte descriptif.

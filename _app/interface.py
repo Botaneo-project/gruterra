@@ -8280,6 +8280,18 @@ def actualiser_interface():
         afficher_netatmo()
 
 
+def retourner_accueil():
+    workspace = getattr(root, '_plant_workspace', None)
+    if workspace is not None and workspace.winfo_exists():
+        if not workspace.can_leave(): return
+        root._plant_navigation_context = workspace.snapshot()
+        workspace.destroy()
+    root._plant_workspace = None
+    scrollbar.pack(side='right', fill='y')
+    canvas.pack(side='left', fill='both', expand=True)
+    actualiser_interface()
+
+
 def ouvrir_vue_plantes():
     from plant_workspace import Workspace
     current = getattr(root, '_plant_workspace', None)
@@ -8288,17 +8300,7 @@ def ouvrir_vue_plantes():
         return
     canvas.pack_forget()
     scrollbar.pack_forget()
-    def retour():
-        workspace = getattr(root, '_plant_workspace', None)
-        if workspace is not None and workspace.winfo_exists():
-            if not workspace.can_leave(): return
-            root._plant_navigation_context = workspace.snapshot()
-            workspace.destroy()
-        root._plant_workspace = None
-        scrollbar.pack(side='right', fill='y')
-        canvas.pack(side='left', fill='both', expand=True)
-        actualiser_interface()
-    workspace = Workspace(main_scroll_container, globals(), retour, state=getattr(root, "_plant_navigation_context", None))
+    workspace = Workspace(main_scroll_container, globals(), retourner_accueil, state=getattr(root, "_plant_navigation_context", None))
     root._plant_workspace = workspace
     workspace.pack(fill='both', expand=True)
 
@@ -8339,26 +8341,24 @@ except tk.TclError:
     logo_image = None
 
 if logo_image:
-    tk.Label(
-        header,
-        image=logo_image,
-        bg=CARD
-    ).pack(
-        side="left",
-        padx=(18, 10)
+    logo_home_button = tk.Button(
+        header, image=logo_image, text=t('nav_home'),
+        bg=CARD, activebackground=CARD, relief='flat', borderwidth=0,
+        highlightthickness=1, highlightbackground=CARD, highlightcolor=GREEN,
+        cursor='hand2', takefocus=True, command=retourner_accueil
     )
+    logo_home_button.pack(side='left', padx=(18, 10))
+    logo_home_button.bind('<Return>', lambda event: logo_home_button.invoke())
 
-
-tk.Label(
-    header,
-    text="GRUTERRA",
-    font=("Segoe UI", 21, "bold"),
-    fg=GREEN,
-    bg=CARD
-).pack(
-    side="left",
-    padx=(0, 25)
+brand_home_button = tk.Button(
+    header, text='GRUTERRA', font=('Segoe UI', 21, 'bold'),
+    fg=GREEN, bg=CARD, activeforeground=GREEN, activebackground=CARD,
+    relief='flat', borderwidth=0, highlightthickness=1,
+    highlightbackground=CARD, highlightcolor=GREEN,
+    cursor='hand2', takefocus=True, command=retourner_accueil
 )
+brand_home_button.pack(side='left', padx=(0, 25))
+brand_home_button.bind('<Return>', lambda event: brand_home_button.invoke())
 
 
 tk.Label(

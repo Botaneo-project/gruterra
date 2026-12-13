@@ -1,0 +1,13 @@
+# Bilan des cycles et environnement — interface PC
+
+Depuis Plantes → Synthèse, déplier « Bilan des cycles et environnement », choisir 120 ou 365 jours et « Calculer le bilan ». Le calcul lit les sources locales existantes ; aucune collecte ni requête API n’est lancée. Sélectionner une session au clic ou au clavier pour afficher le détail. La courbe représente le VPD quotidien observé. « Copier le bilan » copie un texte descriptif dans le presse-papiers.
+
+Les pics pendant les apports et après la fin de session restent distincts. « Retour durable observé » signifie un retour enregistré au niveau avant apport selon les critères du prototype ; cela ne prescrit pas d’arrosage. Les segments de sonde/époque ne sont pas regroupés, les identités/historiques manquants sont signalés. Les observations libres de santé ne sont pas interprétées automatiquement.
+
+Une absence Netatmo ou de plage de lampe ne bloque pas le sol. Les jours absents ne sont pas reliés sur la courbe. VPD de l’air, pas VPD foliaire ou consommation ; moyennes par heures UTC occupées, par jour local. La source associée actuellement ne prouve pas sa position passée. Les anciens horaires sont interprétés selon Europe/Paris, convention explicitement affichée. Les lectures des deux bases sont des snapshots séparés, pas une transaction commune. Les limites de provenance, d’attribution et d’époque du prototype restent applicables.
+
+La lumière utilise les mêmes données filtrées que le cœur saisonnier : moyenne des heures observées, pas moyenne temporelle complète sur 24 h. Une plage non datée n’est jamais appliquée rétroactivement ; une plage datée reste déclarative et ne prouve pas l’allumage. Aucune séparation naturelle/artificielle ou conversion en PPFD.
+
+Trois états séparés : mesures descriptives avec limites ; modèle saisonnier non évalué ; recommandation non évaluée. Aucun pourcentage arbitraire, fréquence fixe ou action d’arrosage. Les données brutes, réglages et bases ne sont pas modifiés. Le modèle appris et sa calibration restent des travaux futurs.
+
+Démo : mêmes composants et calculs, exemple fictif indépendant en mémoire ; ni fichier réel ni réseau. Les 66 tests ciblés couvrent lecture seule, qualité, conflits, absences, dates/DST, sessions, panneau, navigation ciblée, quatre variantes et fermeture pendant calcul. Tests lancés sur bureau Windows séparé sans basculer le poste. Les captures PrintWindow incomplètes sur bureau inactif ne certifient pas le rendu complet Canvas/ttk. Le parcours dans l’application complète à la prochaine ouverture reste à confirmer ; aucun lancement réel susceptible d’écrire dans la base n’a été effectué pour ce lot.

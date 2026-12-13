@@ -234,6 +234,14 @@ class Workspace(tk.Frame):
                 from netatmo_environment_ui import open_panel
                 open_panel(panel,pid,name,self.palette())
             self.fold(body,t('environment_title'),environmental_history)
+            def cycle_context(panel,pid=selected,name=plant[1]):
+                from seasonal_panel import open_panel
+                from botaneo_config import DATA_DIR,CONFIG_DIR,DEMO_MODE
+                open_panel(panel,pid,name,self.palette(),db_path=self.env['database'].DB_PATH,
+                           weather_path=DATA_DIR/'netatmo_interieur_export.sqlite3',
+                           schedule_path=CONFIG_DIR/'light-schedules.json',demo=DEMO_MODE,
+                           on_layout=lambda:self.bind_scrolling(self.page))
+            self.fold(body,t('season_title'),cycle_context)
         else:
             from ui_scroll_form import create
             body,footer=create(self.page,self.palette())

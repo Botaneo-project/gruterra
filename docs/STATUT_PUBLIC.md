@@ -35,3 +35,7 @@ Raw readings are retained. Suspect data may be excluded from analysis, but a zer
 Extract the release ZIP, run `Installer_Gruterra.bat`, then `Lancer_Demo.bat`. Preserve your existing installation and back up personal data. An older VM trial does not validate a new installer or upgrade. Simulated tests do not establish physical sensor accuracy.
 
 The shared database hosted on the website is a future project, not an available hosted account or automatic upload service. Existing local data and receiver trials are distinct from that platform.
+
+
+## Candidate 3 du 13 décembre 2026
+Nouvelle archive de test préparée pour le bilan descriptif cycles/environnement et le retour accueil par le logo. Auto-update désactivée ; extraire dans un dossier séparé. Voir RELEASE_NOTES_0.1.9-dev-candidate.3.md. Les anciennes sections sont datées et ne décrivent pas les dernières fonctions de cette candidate.

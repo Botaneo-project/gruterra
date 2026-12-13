@@ -175,3 +175,8 @@ L’intégration Netatmo est utilisable, mais la configuration reste encore manu
 - meilleure documentation du flux OAuth si Netatmo stabilise son portail développeur.
 
 Dans « Sources et relevés », les mesures avec les mêmes métadonnées de source et de date partagent un en-tête. Les cumuls sur 1 h ou 24 h se terminent à l’heure du relevé correspondant. Une donnée non disponible reste distincte de 0 mm.
+
+
+### Bilan descriptif dans la plante
+
+Plantes → Synthèse → Bilan des cycles et environnement → Calculer le bilan. Fenêtre de 120 ou 365 jours, sans nouvel appel Netatmo. Le volet lit uniquement les données déjà disponibles sur le PC et les associations explicites ; aucun changement de base. Air absent : le bilan du sol reste accessible. Courbe VPD par jour observé, sans relier les jours manquants. Profil de lampe sans historique daté : aucune application rétroactive. Les moyennes portent sur les heures occupées, pas une journée entière reconstituée. Voir docs/SAISONNALITE_INTERFACE.md.

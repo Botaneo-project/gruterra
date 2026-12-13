@@ -1,5 +1,7 @@
 # Gruterra
 
+> **New candidate 3 — 13 December 2026:** cycles/environment report, VPD and home navigation through the logo. Separate test installation; automatic updates disabled. [Download](https://github.com/Botaneo-project/gruterra/releases/tag/v0.1.9-dev-candidate.3) · [Notes](docs/RELEASE_NOTES_0.1.9-dev-candidate.3.md).
+
 > **Candidate 2, 30 November 2026:** Windows path preflight and independent, atomic demo creation. Separate test installation; automatic updates disabled. [Candidate 2 notes](docs/RELEASE_NOTES_0.1.9-dev-candidate.2.md).
 
 > **0.1.9-dev candidate, 29 November 2026:** separate test candidate; automatic updates disabled. [Candidate notes](docs/RELEASE_NOTES_0.1.9-dev-candidate.md). The public 0.1.8 download below is distinct.

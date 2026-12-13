@@ -250,3 +250,9 @@ Inventaire : la version du capteur et sa date de lecture sont maintenant affich�
 
 - [x] Candidate 2 : contrôle du chemin Windows, génération de démo indépendante et atomique, parcours BAT et migration fictive.
 - [ ] Valider sur VM Windows sans Python et effectuer la revue utilisateur avant promotion.
+
+
+## Candidate 3 — 13 décembre 2026
+- [x] Bilan descriptif intégré en lecture seule et retour accueil par le logo, démo/FR-EN/À propos actualisés.
+- [ ] VM vierge sans Python, mise à jour personnelle et validations matérielles distinctes.
+- [ ] Modèle saisonnier et calibrations : validation chronologique future requise, aucun score arbitraire.
